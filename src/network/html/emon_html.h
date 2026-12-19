@@ -42,14 +42,15 @@ const char emon_html[] PROGMEM = R"rawliteral(
      <span class="form-label">Write API Key</span>
      <div style="display:flex; gap:6px; align-items:center; flex:1; justify-content:flex-end;">
       <span id="key-status" class="badge b-none">Loading...</span>
-      <input type="password" id="api-key" placeholder="Leave blank to use saved key" style="width:220px;">
+      <input type="password" id="api-key" autocomplete="new-password" spellcheck="false" placeholder="32-char hex Write API key" style="width:210px;">
+      <button type="button" id="btn-toggle-key" onclick="toggleKeyVis()">Show</button>
       <button type="button" onclick="saveAccountSettings()">Save Key</button>
      </div>
     </div>
     <div class="form-row">
      <span class="form-label">Options</span>
      <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
-      <label><input type="checkbox" id="opt-update-en"> Enable Emoncms Updates</label>
+      <label><input type="checkbox" id="opt-update-en" onchange="saveUpdateFlag()"> Enable Emoncms Updates</label>
       <label><input type="checkbox" id="opt-public" checked> Make new feeds public</label>
       <span class="muted">PHPFina, 60s fixed interval</span>
      </div>
@@ -57,6 +58,7 @@ const char emon_html[] PROGMEM = R"rawliteral(
     <div class="form-row">
      <span class="form-label">Account Sync</span>
      <div style="display:flex; gap:8px; align-items:center;">
+      <span id="save-status" class="muted"></span>
       <span id="acct-info" class="muted">Not checked yet</span>
       <button type="button" onclick="checkAccount()">Check Account</button>
      </div>
@@ -400,25 +402,68 @@ const char emon_html[] PROGMEM = R"rawliteral(
     }
    }
 
+   function toggleKeyVis() {
+    const inp = document.getElementById('api-key');
+    const btn = document.getElementById('btn-toggle-key');
+    if (inp.type === 'password') { inp.type = 'text'; btn.textContent = 'Hide'; }
+    else { inp.type = 'password'; btn.textContent = 'Show'; }
+   }
+
+   function isValidApiKey(k) {
+    return /^[0-9a-fA-F]{32}$/.test(k);
+   }
+
+   function setSaveStatus(msg, isErr) {
+    const el = document.getElementById('save-status');
+    el.textContent = msg;
+    el.style.color = isErr ? '#d32f2f' : '#2e7d32';
+   }
+
+   async function saveUpdateFlag() {
+    const upd = document.getElementById('opt-update-en').checked;
+    try {
+     const res = await fetch('/api/emon/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ updateEnabled: upd })
+     });
+     const j = await res.json();
+     if (!j.success) throw new Error(j.message || 'Save failed');
+     setSaveStatus('Updates ' + (upd ? 'enabled' : 'disabled') + ' (restart required)', false);
+     document.getElementById('btn-reboot').style.display = 'inline-flex';
+    } catch (e) {
+     setSaveStatus('Save failed: ' + e.message, true);
+    }
+   }
+
    async function saveAccountSettings() {
     clearLog();
     const key = document.getElementById('api-key').value.trim();
     const upd = document.getElementById('opt-update-en').checked;
+    if (!key) {
+     setSaveStatus('Enter a 32-char hex API key to save', true);
+     return;
+    }
+    if (!isValidApiKey(key)) {
+     setSaveStatus('Invalid key: must be 32 hex chars (got ' + key.length + ')', true);
+     log('ERROR: Invalid API key format (expected 32 hex characters).');
+     return;
+    }
     try {
-     const payload = { updateEnabled: upd };
-     if (key) payload.apikey = key;
      const res = await fetch('/api/emon/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ apikey: key, updateEnabled: upd })
      });
      const j = await res.json();
      if (!j.success) throw new Error(j.message || 'Save failed');
      document.getElementById('api-key').value = '';
+     setSaveStatus('Key saved to config.json (restart required)', false);
      log('Saved account settings to config.json.');
      document.getElementById('btn-reboot').style.display = 'inline-flex';
      await loadLocal();
     } catch (e) {
+     setSaveStatus('ERROR: ' + e.message, true);
      log('ERROR: ' + e.message);
     }
    }
@@ -428,6 +473,10 @@ const char emon_html[] PROGMEM = R"rawliteral(
     btn.disabled = true;
     clearLog();
     try {
+     const typedKey = document.getElementById('api-key').value.trim();
+     if (typedKey && !isValidApiKey(typedKey)) {
+      throw new Error('Invalid API key in input box: must be 32 hex characters (got ' + typedKey.length + ')');
+     }
      log('Fetching existing feeds from emoncms.org...');
      const list = await emonApi('GET', '/feed/list.json');
      if (!Array.isArray(list)) throw new Error((list && list.message) || 'Failed to list feeds');
