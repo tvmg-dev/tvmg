@@ -166,6 +166,10 @@ const char manager_html[] = R"rawliteral(
    <fieldset>
     <legend>Gadget Controls</legend>
     <div class="form-row">
+     <span class="form-label">Emoncms Setup</span>
+     <a href="/emoncms" class="nav-btn">Setup</a>
+    </div>
+    <div class="form-row">
      <span class="form-label">Restart Device</span>
      <form method="POST" action="/reboot"><input type="submit" value="Restart"></form>
     </div>

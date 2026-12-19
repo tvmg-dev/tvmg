@@ -1050,6 +1050,85 @@ void Networking::sendToEmonCMS( uint32_t emonFeedId,float_t value )
    }
 }
 
+void Networking::setEmoncmsApiKey( const String &key )
+{
+   NetworkMutexGuard guard( 5000 );
+   if ( guard.acquired() )
+   {
+      s_emoncmsApiKey = key;
+   }
+}
+
+int Networking::emoncmsApiRequest( const String &method, const String &path, const String &body, const String &apiKeyOverride, String &responseOut )
+{
+   responseOut = "";
+
+   if ( !path.startsWith( "/" ) || path.indexOf( ".." ) != -1 || path.indexOf( '\r' ) != -1 || path.indexOf( '\n' ) != -1 )
+   {
+      responseOut = "{\"success\":false,\"message\":\"Invalid API path\"}";
+      return 400;
+   }
+
+   String apiKey = apiKeyOverride.length() > 0 ? apiKeyOverride : s_emoncmsApiKey;
+   if ( apiKey.length() == 0 )
+   {
+      responseOut = "{\"success\":false,\"message\":\"No Emoncms API key configured\"}";
+      return 400;
+   }
+
+   NetworkMutexGuard guard( 15000 );
+   if ( !guard.acquired() )
+   {
+      responseOut = "{\"success\":false,\"message\":\"Network busy, please retry\"}";
+      return 503;
+   }
+
+   if ( !s_emoncmsClient )
+   {
+      responseOut = "{\"success\":false,\"message\":\"TLS client not initialised\"}";
+      return 503;
+   }
+
+   // Release any keep-alive client sharing s_emoncmsClient before starting our request
+   Networking::releaseWebClient();
+
+   HTTPClient http;
+   String url = String( "https://emoncms.org" ) + path;
+   http.setTimeout( 15000 );
+
+   if ( !http.begin( *s_emoncmsClient, url ) )
+   {
+      responseOut = "{\"success\":false,\"message\":\"Failed to connect to emoncms.org\"}";
+      return 502;
+   }
+
+   http.addHeader( "Authorization", String( "Bearer " ) + apiKey );
+
+   int httpCode = -1;
+   if ( method == "POST" )
+   {
+      http.addHeader( "Content-Type", "application/x-www-form-urlencoded" );
+      httpCode = http.POST( body );
+   }
+   else
+   {
+      httpCode = http.GET();
+   }
+
+   if ( httpCode > 0 )
+   {
+      responseOut = http.getString();
+   }
+   else
+   {
+      responseOut = String( "{\"success\":false,\"message\":\"" ) + http.errorToString( httpCode ) + "\"}";
+      httpCode = 502;
+   }
+
+   http.end();
+   return httpCode;
+}
+
 WebServer   *Networking::getWebServer()
 {
    return( m_webServer );

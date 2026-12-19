@@ -21,6 +21,7 @@
 #include <ESPmDNS.h>
 #include <Update.h>
 #include <time.h>
+#include <cJSON.h>
 
 #include "src/config/Config.h"
 #include "src/core/Measurement.h"
@@ -31,6 +32,7 @@
 #include "src/network/Update.h"
 #include "src/network/html/common_css.h"
 #include "src/network/html/edit_html.h"
+#include "src/network/html/emon_html.h"
 #include "src/network/html/history_html.h"
 #include "src/network/html/manager_html.h"
 #include "src/network/html/opensource_html.h"
@@ -636,6 +638,7 @@ void WebServer::setupAsyncServer()
       setupUpdateHandlers();
       setupFilesHandlers();
       setupControlHandlers();
+      setupEmonHandlers();
       setupMiscHandlers();
 
       m_webServer->onNotFound(notFound);
@@ -865,6 +868,318 @@ void WebServer::setupControlHandlers()
 
       setRebootRequired();
    });
+}
+
+//----------------------------------------------------------------------
+// Emoncms setup page, local JSON read/write, and async HTTPS proxy
+
+namespace
+{
+   struct EmonProxyState
+   {
+      SemaphoreHandle_t mutex = nullptr;
+      bool              busy = false;
+      bool              done = false;
+      uint32_t          jobId = 0;
+      int               status = 0;
+      String            method;
+      String            path;
+      String            reqBody;
+      String            apiKeyOverride;
+      String            respBody;
+      Networking       *networking = nullptr;
+   };
+
+   EmonProxyState s_emonProxy;
+
+   void emonProxyTask( void *param )
+   {
+      (void)param;
+      String method, path, reqBody, apiKey;
+      Networking *net = nullptr;
+
+      xSemaphoreTake( s_emonProxy.mutex, portMAX_DELAY );
+      method = s_emonProxy.method;
+      path = s_emonProxy.path;
+      reqBody = s_emonProxy.reqBody;
+      apiKey = s_emonProxy.apiKeyOverride;
+      net = s_emonProxy.networking;
+      xSemaphoreGive( s_emonProxy.mutex );
+
+      String resp;
+      int code = net ? net->emoncmsApiRequest( method, path, reqBody, apiKey, resp ) : 500;
+
+      xSemaphoreTake( s_emonProxy.mutex, portMAX_DELAY );
+      s_emonProxy.status = code;
+      s_emonProxy.respBody = resp;
+      s_emonProxy.done = true;
+      s_emonProxy.busy = false;
+      xSemaphoreGive( s_emonProxy.mutex );
+
+      vTaskDelete( NULL );
+   }
+
+   String readTextFileSafe( const char *path )
+   {
+      File f = tvmgFileSys.open( path, "r" );
+      if ( !f || f.isDirectory() )
+      {
+         return "";
+      }
+      String out;
+      out.reserve( f.size() + 1 );
+      char buf[ 256 ];
+      int n;
+      while ( ( n = f.read( reinterpret_cast<uint8_t *>( buf ), sizeof( buf ) ) ) > 0 )
+      {
+         out.concat( buf, n );
+      }
+      f.close();
+      return out;
+   }
+
+   void accumulatePostBody( AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total )
+   {
+      if ( index == 0 )
+      {
+         if ( total > 24576 )
+         {
+            return;
+         }
+         String *body = new String();
+         body->reserve( total + 1 );
+         request->_tempObject = body;
+      }
+      String *body = static_cast<String *>( request->_tempObject );
+      if ( body && body->length() + len <= 24576 )
+      {
+         body->concat( reinterpret_cast<const char *>( data ), len );
+      }
+   }
+}
+
+void WebServer::setupEmonHandlers()
+{
+   if ( !s_emonProxy.mutex )
+   {
+      s_emonProxy.mutex = xSemaphoreCreateMutex();
+   }
+
+   m_webServer->on("/emoncms", HTTP_GET, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+      request->send_P(200, "text/html", emon_html, processor);
+   });
+
+   m_webServer->on("/api/emon/local", HTTP_GET, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+
+      const char *key = GET_REGISTRY_STRING( EMONCMS_APIKEY );
+      bool hasKey = ( key && strlen( key ) > 0 );
+      bool updEnabled = ( GET_REGISTRY_INT( UPDATE_EMONCMS ) == 1 );
+
+      String lgStr = readTextFileSafe( "/lg.json" );
+      String sensStr = readTextFileSafe( "/sensors.json" );
+
+      cJSON *root = cJSON_CreateObject();
+      cJSON_AddBoolToObject( root, "hasApiKey", hasKey );
+      cJSON_AddBoolToObject( root, "updateEnabled", updEnabled );
+
+      cJSON *lgJson = lgStr.length() ? cJSON_Parse( lgStr.c_str() ) : nullptr;
+      cJSON_AddItemToObject( root, "lg", lgJson ? lgJson : cJSON_CreateNull() );
+
+      cJSON *sensJson = sensStr.length() ? cJSON_Parse( sensStr.c_str() ) : nullptr;
+      cJSON_AddItemToObject( root, "sensors", sensJson ? sensJson : cJSON_CreateNull() );
+
+      char *rendered = cJSON_PrintUnformatted( root );
+      cJSON_Delete( root );
+
+      if ( rendered )
+      {
+         request->send( 200, "application/json", rendered );
+         free( rendered );
+      }
+      else
+      {
+         request->send( 500, "application/json", "{\"success\":false,\"message\":\"JSON serialize failed\"}" );
+      }
+   });
+
+   m_webServer->on("/api/emon/save", HTTP_POST, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+
+      String *body = static_cast<String *>( request->_tempObject );
+      request->_tempObject = nullptr;
+      if ( !body )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"Empty or oversized body\"}" );
+         return;
+      }
+
+      cJSON *root = cJSON_Parse( body->c_str() );
+      delete body;
+
+      if ( !root )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"Invalid JSON\"}" );
+         return;
+      }
+
+      cJSON *apikeyItem = cJSON_GetObjectItem( root, "apikey" );
+      if ( cJSON_IsString( apikeyItem ) && apikeyItem->valuestring && strlen( apikeyItem->valuestring ) > 0 )
+      {
+         SET_REGISTRY( EMONCMS_APIKEY, apikeyItem->valuestring );
+         if ( m_networking )
+         {
+            m_networking->setEmoncmsApiKey( String( apikeyItem->valuestring ) );
+         }
+      }
+
+      cJSON *updItem = cJSON_GetObjectItem( root, "updateEnabled" );
+      if ( cJSON_IsBool( updItem ) )
+      {
+         SET_REGISTRY_INT( UPDATE_EMONCMS, cJSON_IsTrue( updItem ) ? 1 : 0 );
+      }
+
+      cJSON *lgItem = cJSON_GetObjectItem( root, "lg" );
+      if ( cJSON_IsObject( lgItem ) )
+      {
+         char *lgOut = cJSON_PrintUnformatted( lgItem );
+         if ( lgOut )
+         {
+            writeFile( tvmgFileSys, "/lg.json", lgOut );
+            free( lgOut );
+         }
+      }
+
+      cJSON *sensItem = cJSON_GetObjectItem( root, "sensors" );
+      if ( cJSON_IsArray( sensItem ) )
+      {
+         char *sensOut = cJSON_PrintUnformatted( sensItem );
+         if ( sensOut )
+         {
+            writeFile( tvmgFileSys, "/sensors.json", sensOut );
+            free( sensOut );
+         }
+      }
+
+      cJSON_Delete( root );
+      request->send( 200, "application/json", "{\"success\":true}" );
+   }, nullptr, accumulatePostBody);
+
+   m_webServer->on("/api/emon/proxy", HTTP_GET, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+
+      uint32_t reqJobId = request->hasParam( "jobId" ) ? request->getParam( "jobId" )->value().toInt() : 0;
+
+      cJSON *root = cJSON_CreateObject();
+      xSemaphoreTake( s_emonProxy.mutex, portMAX_DELAY );
+      if ( reqJobId == 0 || reqJobId != s_emonProxy.jobId )
+      {
+         cJSON_AddBoolToObject( root, "done", true );
+         cJSON_AddNumberToObject( root, "status", 404 );
+         cJSON_AddStringToObject( root, "body", "{\"success\":false,\"message\":\"Unknown jobId\"}" );
+      }
+      else if ( !s_emonProxy.done )
+      {
+         cJSON_AddBoolToObject( root, "done", false );
+      }
+      else
+      {
+         cJSON_AddBoolToObject( root, "done", true );
+         cJSON_AddNumberToObject( root, "status", s_emonProxy.status );
+         cJSON_AddStringToObject( root, "body", s_emonProxy.respBody.c_str() );
+         s_emonProxy.respBody = "";
+      }
+      xSemaphoreGive( s_emonProxy.mutex );
+
+      char *out = cJSON_PrintUnformatted( root );
+      cJSON_Delete( root );
+      if ( out )
+      {
+         request->send( 200, "application/json", out );
+         free( out );
+      }
+      else
+      {
+         request->send( 500, "application/json", "{\"done\":true,\"status\":500,\"body\":\"OOM\"}" );
+      }
+   });
+
+   m_webServer->on("/api/emon/proxy", HTTP_POST, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+
+      String *body = static_cast<String *>( request->_tempObject );
+      request->_tempObject = nullptr;
+      if ( !body )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"Empty or oversized body\"}" );
+         return;
+      }
+
+      cJSON *root = cJSON_Parse( body->c_str() );
+      delete body;
+
+      if ( !root )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"Invalid JSON\"}" );
+         return;
+      }
+
+      cJSON *mItem = cJSON_GetObjectItem( root, "method" );
+      cJSON *pItem = cJSON_GetObjectItem( root, "path" );
+      cJSON *bItem = cJSON_GetObjectItem( root, "body" );
+      cJSON *kItem = cJSON_GetObjectItem( root, "apikey" );
+
+      String method = ( cJSON_IsString( mItem ) && mItem->valuestring ) ? String( mItem->valuestring ) : String( "GET" );
+      String path   = ( cJSON_IsString( pItem ) && pItem->valuestring ) ? String( pItem->valuestring ) : String( "" );
+      String rbody  = ( cJSON_IsString( bItem ) && bItem->valuestring ) ? String( bItem->valuestring ) : String( "" );
+      String key    = ( cJSON_IsString( kItem ) && kItem->valuestring ) ? String( kItem->valuestring ) : String( "" );
+      cJSON_Delete( root );
+
+      if ( !path.startsWith( "/" ) )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"Invalid path\"}" );
+         return;
+      }
+
+      xSemaphoreTake( s_emonProxy.mutex, portMAX_DELAY );
+      if ( s_emonProxy.busy )
+      {
+         xSemaphoreGive( s_emonProxy.mutex );
+         request->send( 409, "application/json", "{\"success\":false,\"message\":\"Proxy busy\"}" );
+         return;
+      }
+
+      s_emonProxy.busy = true;
+      s_emonProxy.done = false;
+      s_emonProxy.jobId++;
+      uint32_t jobId = s_emonProxy.jobId;
+      s_emonProxy.method = method;
+      s_emonProxy.path = path;
+      s_emonProxy.reqBody = rbody;
+      s_emonProxy.apiKeyOverride = key;
+      s_emonProxy.respBody = "";
+      s_emonProxy.networking = m_networking;
+      xSemaphoreGive( s_emonProxy.mutex );
+
+      BaseType_t ok = xTaskCreate( emonProxyTask, "emonProxy", 8192, nullptr, 1, nullptr );
+      if ( ok != pdPASS )
+      {
+         xSemaphoreTake( s_emonProxy.mutex, portMAX_DELAY );
+         s_emonProxy.busy = false;
+         xSemaphoreGive( s_emonProxy.mutex );
+         request->send( 500, "application/json", "{\"success\":false,\"message\":\"Failed to start proxy task\"}" );
+         return;
+      }
+
+      String resp = String( "{\"jobId\":" ) + String( jobId ) + "}";
+      request->send( 202, "application/json", resp );
+   }, nullptr, accumulatePostBody);
 }
 
 void WebServer::setupMiscHandlers()

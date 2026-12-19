@@ -29,6 +29,7 @@ private:
    void setupUpdateHandlers();
    void setupFilesHandlers();
    void setupControlHandlers();
+   void setupEmonHandlers();
    
    void setupMiscHandlers();
    void handleCheckbox( const String &item,const String &state );
