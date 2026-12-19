@@ -146,8 +146,7 @@ const char emon_html[] PROGMEM = R"rawliteral(
     <div class="form-row">
      <span class="form-label">Experimental</span>
      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
-      <input type="text" id="graph-name" value="TVMG Heat Pump" style="width:140px;" title="Saved graph name">
-      <button type="button" onclick="createStarterGraph()">Create Starter Graph</button>
+      <input type="text" id="app-name" value="TVMG Heatpump" style="width:160px;" title="MyHeatpump app name">
       <button type="button" onclick="createHeatpumpApp()">Create MyHeatpump App</button>
      </div>
     </div>
@@ -175,11 +174,6 @@ const char emon_html[] PROGMEM = R"rawliteral(
    const EXCLUDED_REGS = new Set([
     'heat-output','est-heat-output','cal-cop','ignore'
    ]);
-
-   const GRAPH_COLORS = [
-    '#0505ff','#ff0505','#8715f9','#454545','#f95610',
-    '#05e605','#05a59b','#026404','#e6b405','#cc0099','#0099cc','#666600'
-   ];
 
    let localData = null;
    let remoteFeeds = {};
@@ -251,7 +245,16 @@ const char emon_html[] PROGMEM = R"rawliteral(
       if (poll.status < 200 || poll.status >= 300) {
        throw new Error('HTTP ' + poll.status + ': ' + (poll.body || 'Request failed'));
       }
-      try { return JSON.parse(poll.body); } catch (e) { return poll.body; }
+      try { return JSON.parse(poll.body); } catch (e) {
+       const idx = Math.min(
+        poll.body.indexOf('{') === -1 ? 1e9 : poll.body.indexOf('{'),
+        poll.body.indexOf('[') === -1 ? 1e9 : poll.body.indexOf('[')
+       );
+       if (idx < 1e9) {
+        try { return JSON.parse(poll.body.slice(idx)); } catch (e2) {}
+       }
+       return poll.body;
+      }
      }
     }
     throw new Error('Timed out waiting for emoncms.org');
@@ -562,37 +565,6 @@ const char emon_html[] PROGMEM = R"rawliteral(
     }
    }
 
-   async function createStarterGraph() {
-    clearLog();
-    try {
-     const assigned = rows.filter(r => r.feedId > 0);
-     if (assigned.length === 0) { log('No assigned feeds yet. Run "Create Feeds & Save Config" first.'); return; }
-     const now = Date.now();
-     const gname = document.getElementById('graph-name').value.trim() || 'TVMG Heat Pump';
-     const feedlist = assigned.map((r, i) => ({
-      id: r.feedId,
-      name: document.getElementById('fn_' + r.rowId).value.trim(),
-      tag: document.getElementById('ft_' + r.rowId).value.trim(),
-      yaxis: 1, fill: 0, scale: '1', offset: '0', delta: 0, average: 0, dp: 1,
-      plottype: 'lines', postprocessed: true,
-      color: GRAPH_COLORS[i < GRAPH_COLORS.length ? i : (i - GRAPH_COLORS.length)]
-     }));
-     const graphData = {
-      name: gname, start: now - 43200000, end: now, interval: '60', mode: 'interval',
-      limitinterval: 0, fixinterval: true, floatingtime: 1,
-      yaxismin: 'auto', yaxismax: 'auto', yaxismin2: 'auto', yaxismax2: 'auto',
-      showmissing: true, showtag: false, showlegend: true, showcsv: 0,
-      csvtimeformat: 'datestr', csvnullvalues: 'show', csvheaders: 'showNameTag',
-      feedlist: feedlist
-     };
-     log('Creating saved graph "' + gname + '" with ' + feedlist.length + ' feeds...');
-     const res = await emonApi('POST', '/graph/create', 'data=' + encodeURIComponent(JSON.stringify(graphData)));
-     log('Graph response: ' + JSON.stringify(res));
-    } catch (e) {
-     log('ERROR: ' + e.message);
-    }
-   }
-
    async function createHeatpumpApp() {
     clearLog();
     try {
@@ -603,32 +575,101 @@ const char emon_html[] PROGMEM = R"rawliteral(
      const elecSensor = rows.find(r => r.source === 'sensors' && r.feedId > 0 &&
       (r.sensorType === 'SHELLYPM' || r.sensorType === 'POWER' || r.sensorType === 'PWR'));
 
-     const cfg = {};
-     if (elecSensor) cfg.heatpump_elec = elecSensor.feedId;
      const flowT = findReg(['outlet-temp','outlet']);
      const retT = findReg(['inlet-temp','inlet']);
      const outT = findReg(['outside-temp','outside']);
+     const targetT = findReg(['heating-target','target']);
      const flowR = findReg(['flow-rate']);
      const dhwT = findReg(['dhw-temp','dhw']);
+     const dhwTargetT = findReg(['dhw-target','dhwtarget']);
      const roomT = findReg(['room-temp','room-temp-c1','room']);
-     if (flowT) cfg.heatpump_flowT = flowT;
-     if (retT) cfg.heatpump_returnT = retT;
-     if (outT) cfg.heatpump_outsideT = outT;
-     if (flowR) cfg.heatpump_flowrate = flowR;
-     if (dhwT) cfg.heatpump_dhwT = dhwT;
-     if (roomT) cfg.heatpump_roomT = roomT;
+     const compAct = findReg(['compressor-active','compressor-on']);
 
-     if (Object.keys(cfg).length === 0) {
+     const makePublic = document.getElementById('opt-public').checked;
+     let heatFeedId = 0;
+
+     if (flowT && retT && flowR) {
+      log('Checking for existing est_thermalW virtual feed...');
+      const list = await emonApi('GET', '/feed/list.json');
+      const existing = Array.isArray(list) ? list.find(f => Number(f.engine) === 7 && f.name === 'est_thermalW') : null;
+      if (existing) {
+       heatFeedId = Number(existing.id);
+       log('Reusing virtual feed est_thermalW (#' + heatFeedId + ')');
+      } else {
+       const cr = await emonApi('GET',
+        '/feed/create.json?tag=est_thermalWTag&name=est_thermalW&engine=7&options=' + encodeURIComponent('{}') + '&unit=W');
+       if (!cr || !cr.success || !cr.feedid) {
+        throw new Error('Failed to create est_thermalW virtual feed: ' + JSON.stringify(cr));
+       }
+       heatFeedId = Number(cr.feedid);
+       log('Created virtual feed est_thermalW (#' + heatFeedId + ')');
+      }
+      if (makePublic) {
+       await emonApi('GET', '/feed/set.json?id=' + heatFeedId + '&fields=' + encodeURIComponent('{"public":1}'));
+      }
+
+      const plist = [
+       { fn: 'process__source_feed_data_time', args: [flowT] },
+       { fn: 'process__sub_source_feed', args: [retT] },
+       { fn: 'process__multiply_by_source_feed', args: [flowR] },
+       { fn: 'process__scale', args: [65] }
+      ];
+      if (compAct) {
+       plist.push({ fn: 'process__multiply_by_source_feed', args: [compAct] });
+      }
+
+      log('Setting virtual feed process list' + (compAct ? ' (with compressor-active gate)' : '') + '...');
+      const pRes = await emonApi('POST', '/feed/process/set.json?id=' + heatFeedId,
+       'processlist=' + encodeURIComponent(JSON.stringify(plist)));
+      log('Virtual feed process response: ' + JSON.stringify(pRes));
+     } else {
+      log('Skipping virtual est_thermalW feed (needs outlet-temp, inlet-temp, and flow-rate).');
+     }
+
+     const appName = document.getElementById('app-name').value.trim() || 'TVMG Heatpump';
+     const cfg = {
+      app_name: appName,
+      starting_power: '0',
+      start_date: String(Math.floor(Date.now() / 1000))
+     };
+     if (elecSensor) {
+      cfg.heatpump_elec = String(elecSensor.feedId);
+      cfg.heatpump_elec_kwh = String(elecSensor.feedId);
+     }
+     if (heatFeedId) cfg.heatpump_heat = String(heatFeedId);
+     if (flowT) cfg.heatpump_flowT = String(flowT);
+     if (retT) cfg.heatpump_returnT = String(retT);
+     if (outT) cfg.heatpump_outsideT = String(outT);
+     if (targetT) cfg.heatpump_targetT = String(targetT);
+     if (flowR) cfg.heatpump_flowrate = String(flowR);
+     if (dhwT) cfg.heatpump_dhwT = String(dhwT);
+     if (dhwTargetT) cfg.heatpump_dhwTargetT = String(dhwTargetT);
+     if (roomT) cfg.heatpump_roomT = String(roomT);
+
+     if (Object.keys(cfg).length <= 3) {
       log('No matching heat pump feeds assigned yet.');
       return;
      }
-     log('Adding MyHeatpump app...');
-     const added = await emonApi('GET', '/app/add?app=myheatpump&name=' + encodeURIComponent('TVMG Heatpump'));
-     const appId = (typeof added === 'object' && added !== null) ? (added.id || added.appid) : Number(added);
-     if (!appId) throw new Error('Could not determine new app id: ' + JSON.stringify(added));
-     log('Configuring app #' + appId + ' with ' + JSON.stringify(cfg));
-     const setRes = await emonApi('POST', '/app/setconfig?id=' + appId, 'config=' + encodeURIComponent(JSON.stringify(cfg)));
+
+     let appId = 0;
+     const apps = await emonApi('GET', '/app/list.json');
+     const existingApp = Array.isArray(apps) ? apps.find(a => a.app === 'myheatpump' && a.name === appName) : null;
+     if (existingApp) {
+      appId = Number(existingApp.id);
+      log('Reusing existing MyHeatpump app "' + appName + '" (#' + appId + ')...');
+     } else {
+      log('Adding MyHeatpump app "' + appName + '"...');
+      const added = await emonApi('GET', '/app/add?app=myheatpump&name=' + encodeURIComponent(appName));
+      appId = (typeof added === 'object' && added !== null) ? Number(added.id || added.appid) : Number(added);
+      if (!appId) throw new Error('Could not determine new app id: ' + JSON.stringify(added));
+     }
+     log('Configuring app #' + appId + '...');
+     const setRes = await emonApi('GET', '/app/setconfig?id=' + appId + '&config=' + encodeURIComponent(JSON.stringify(cfg)));
      log('App config response: ' + JSON.stringify(setRes));
+     if (makePublic) {
+      await emonApi('GET', '/app/setpublic?id=' + appId + '&public=1');
+     }
+     log('Done! Open Apps in emoncms.org to view "' + appName + '".');
     } catch (e) {
      log('ERROR: ' + e.message);
     }
