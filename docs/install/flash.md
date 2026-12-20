@@ -161,33 +161,55 @@ Use this page to flash the initial **TVMG factory firmware** directly from your 
     if (!resp.ok) {
       throw new Error(`Failed to download ${label} (HTTP ${resp.status})`);
     }
-    const total = Number(resp.headers.get("Content-Length") || 0);
-    if (!resp.body || !total) {
+    const contentLength = Number(resp.headers.get("Content-Length") || 0);
+    const isEncoded = Boolean(resp.headers.get("Content-Encoding"));
+    const knownTotal = !isEncoded && contentLength > 0 ? contentLength : 0;
+
+    if (!resp.body) {
       const buf = new Uint8Array(await resp.arrayBuffer());
       logLine(`Downloaded ${label} (${(buf.length / (1024 * 1024)).toFixed(2)} MB)`);
       return buf;
     }
 
     const reader = resp.body.getReader();
-    const result = new Uint8Array(total);
+    const chunks = [];
     let received = 0;
     let lastLoggedPct = -1;
+    let lastLoggedMB = 0;
 
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      result.set(value, received);
+      chunks.push(value);
       received += value.length;
-      const pct = Math.floor((received / total) * 100);
-      setStatus(
-        `Downloading ${label}: ${(received / (1024 * 1024)).toFixed(2)} / ${(total / (1024 * 1024)).toFixed(2)} MB (${pct}%)`,
-        pct
-      );
-      if (pct >= lastLoggedPct + 25) {
-        lastLoggedPct = pct;
-        logLine(`Download ${pct}% (${(received / (1024 * 1024)).toFixed(2)} MB)`);
+
+      const receivedMB = received / (1024 * 1024);
+      if (knownTotal && received <= knownTotal) {
+        const pct = Math.floor((received / knownTotal) * 100);
+        setStatus(
+          `Downloading ${label}: ${receivedMB.toFixed(2)} / ${(knownTotal / (1024 * 1024)).toFixed(2)} MB (${pct}%)`,
+          pct
+        );
+        if (pct >= lastLoggedPct + 25) {
+          lastLoggedPct = pct;
+          logLine(`Download ${pct}% (${receivedMB.toFixed(2)} MB)`);
+        }
+      } else {
+        setStatus(`Downloading ${label}: ${receivedMB.toFixed(2)} MB...`, 100);
+        if (receivedMB >= lastLoggedMB + 4) {
+          lastLoggedMB = Math.floor(receivedMB);
+          logLine(`Downloaded ${receivedMB.toFixed(2)} MB...`);
+        }
       }
     }
+
+    const result = new Uint8Array(received);
+    let offset = 0;
+    for (const chunk of chunks) {
+      result.set(chunk, offset);
+      offset += chunk.length;
+    }
+    logLine(`Download complete: ${(received / (1024 * 1024)).toFixed(2)} MB`);
     return result;
   }
 
