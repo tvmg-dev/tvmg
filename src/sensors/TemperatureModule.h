@@ -73,6 +73,7 @@ private:
 
    typedef struct {
       char  *m_url;
+      bool   m_insecure;
    } OpenWeatherSensor;
    typedef struct {
       int m_shellyParentId;     // Our ID of the shelly host (PM,EM)
@@ -99,7 +100,7 @@ private:
    void  getAddressString( DeviceAddress addr,char *addrString );
    void  addUDPListener();
    void  localBroadcastData();
-   float fetchOpenWeather( const String &url );
+   float fetchOpenWeather( const String &url, bool insecure );
 
    OneWire           *m_oneWireController;
    DallasTemperature *m_dallasController;

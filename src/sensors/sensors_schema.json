@@ -1,0 +1,333 @@
+{
+  "version": "1.0",
+  "description": "Sensor schema for ThermaV sensors.json - top-level JSON array of sensor objects",
+  "rootType": "array",
+  "sensors": {
+    "LGHEATPUMP": {
+      "description": "LG Therma V heat pump connected via Modbus RTU (register map loaded from /lg.json)",
+      "fields": {
+        "type": {
+          "type": "string",
+          "required": true,
+          "default": "LGHEATPUMP",
+          "description": "Sensor type identifier"
+        },
+        "name": {
+          "type": "string",
+          "default": "ThermaV",
+          "description": "Display name for the heat pump"
+        },
+        "address": {
+          "type": "int",
+          "default": 17,
+          "description": "Modbus slave address (default 0x11 = 17)"
+        },
+        "series": {
+          "type": "int",
+          "default": 4,
+          "description": "LG Therma V hardware series (e.g. 3 or 4)"
+        },
+        "software": {
+          "type": "string",
+          "default": "",
+          "description": "Controller software version identifier (e.g. 3064)"
+        },
+        "write": {
+          "type": "bool",
+          "default": false,
+          "description": "Write raw register snapshots to /lgreg.txt"
+        },
+        "flowInNotHeating": {
+          "type": "int",
+          "default": 0,
+          "description": "Flow rate threshold when not heating"
+        },
+        "scanAddress": {
+          "type": "int",
+          "default": 0,
+          "description": "Optional Modbus register address for diagnostic scanning (0=disabled)"
+        },
+        "scanType": {
+          "type": "int",
+          "default": 0,
+          "description": "Optional Modbus register type for diagnostic scanning (0=disabled)"
+        },
+        "logHeatingTargetChanges": {
+          "type": "bool",
+          "default": false,
+          "description": "Log heating target temperature changes to the event log"
+        }
+      }
+    },
+    "LGHEATPUMPSIM": {
+      "description": "Simulated LG Therma V heat pump replaying recorded data",
+      "fields": {
+        "type": {
+          "type": "string",
+          "required": true,
+          "default": "LGHEATPUMPSIM",
+          "description": "Sensor type identifier"
+        },
+        "name": {
+          "type": "string",
+          "default": "ThermaVSim",
+          "description": "Display name for the simulator"
+        },
+        "address": {
+          "type": "int",
+          "default": 17,
+          "description": "Simulated Modbus slave address"
+        },
+        "series": {
+          "type": "int",
+          "default": 0,
+          "description": "Simulated LG series"
+        },
+        "software": {
+          "type": "string",
+          "default": "",
+          "description": "Simulated controller software version"
+        },
+        "start": {
+          "type": "int",
+          "default": 0,
+          "description": "Starting record index for replay"
+        }
+      }
+    },
+    "SHELLYPM": {
+      "description": "Shelly WiFi power meter polled over local HTTP",
+      "fields": {
+        "type": {
+          "type": "string",
+          "required": true,
+          "default": "SHELLYPM",
+          "description": "Sensor type identifier"
+        },
+        "model": {
+          "type": "string",
+          "required": true,
+          "enum": ["EM", "EMG3", "MiniPMG3", "PM1G3"],
+          "description": "Shelly device model"
+        },
+        "ipAddress": {
+          "type": "string",
+          "required": true,
+          "description": "Local IPv4 address of the Shelly device"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "description": "Display name for the Shelly meter"
+        },
+        "id": {
+          "type": "int",
+          "default": 0,
+          "description": "Unique sensor ID (also referenced by THERM shellyParentId)"
+        },
+        "meter": {
+          "type": "int",
+          "default": -1,
+          "description": "Channel/meter index (required for EM and EMG3, e.g. 0 or 1)"
+        },
+        "emonFeedId": {
+          "type": "int",
+          "default": 0,
+          "description": "Emoncms feed ID for power in Watts (0=disabled)"
+        }
+      }
+    },
+    "POWER": {
+      "description": "Modbus RTU electrical power meter (PZEM-16)",
+      "fields": {
+        "type": {
+          "type": "string",
+          "required": true,
+          "default": "POWER",
+          "description": "Sensor type identifier"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "description": "Display name for the power meter"
+        },
+        "address": {
+          "type": "int",
+          "default": 0,
+          "description": "Modbus slave address of the power meter"
+        },
+        "id": {
+          "type": "int",
+          "default": 0,
+          "description": "Unique sensor ID"
+        },
+        "emonFeedId": {
+          "type": "int",
+          "default": 0,
+          "description": "Emoncms feed ID for power in Watts (0=disabled)"
+        }
+      }
+    },
+    "THERM": {
+      "description": "Temperature sensor (DS18B20 1-Wire, Shelly Add-On, OpenWeatherMap, or remote UDP)",
+      "commonFields": {
+        "type": {
+          "type": "string",
+          "required": true,
+          "default": "THERM",
+          "description": "Sensor type identifier"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "description": "Display name for the temperature sensor"
+        },
+        "id": {
+          "type": "int",
+          "default": 0,
+          "description": "Unique sensor ID (referenced by HEATMETER flowTempId/returnTempId)"
+        },
+        "emonFeedId": {
+          "type": "int",
+          "default": 0,
+          "description": "Emoncms feed ID for temperature in °C (0=disabled)"
+        }
+      },
+      "variants": {
+        "ds18b20": {
+          "description": "Local 1-Wire DS18B20 probe",
+          "fields": {
+            "address": {
+              "type": "string",
+              "required": true,
+              "description": "16-hex-character 1-Wire ROM address"
+            },
+            "calibration": {
+              "type": "float",
+              "default": 0.0,
+              "description": "Temperature calibration offset in °C"
+            }
+          }
+        },
+        "shellyAddOn": {
+          "description": "Temperature probe attached to a Shelly Plus/Gen3 Add-On",
+          "fields": {
+            "shellyAddOn": {
+              "type": "bool",
+              "default": true,
+              "description": "Marks this sensor as a Shelly Add-On temperature probe"
+            },
+            "shellyParentId": {
+              "type": "int",
+              "required": true,
+              "description": "Matches the id of the parent SHELLYPM entry"
+            },
+            "shellyId": {
+              "type": "int",
+              "required": true,
+              "description": "Shelly temperature component ID (e.g. 100, 101, 102)"
+            }
+          }
+        },
+        "openweather": {
+          "description": "Outside temperature fetched from OpenWeatherMap API",
+          "fields": {
+            "openweather": {
+              "type": "bool",
+              "default": true,
+              "description": "Marks this sensor as an OpenWeatherMap source"
+            },
+            "lat": {
+              "type": "string",
+              "required": true,
+              "description": "Latitude as decimal string"
+            },
+            "lon": {
+              "type": "string",
+              "required": true,
+              "description": "Longitude as decimal string"
+            },
+            "appid": {
+              "type": "string",
+              "required": true,
+              "description": "OpenWeatherMap API key"
+            },
+            "insecure": {
+              "type": "bool",
+              "default": false,
+              "description": "Skip TLS certificate validation for OpenWeatherMap (false=verify with Sectigo CA)"
+            }
+          }
+        },
+        "remote": {
+          "description": "Temperature received over local UDP broadcast from another TVMG device",
+          "fields": {
+            "remote": {
+              "type": "bool",
+              "default": true,
+              "description": "Marks this sensor as a remote UDP temperature sensor"
+            }
+          }
+        }
+      }
+    },
+    "HEATMETER": {
+      "description": "Virtual heat meter combining a Grundfos UPS3 PWM flow estimate with flow/return THERM sensors",
+      "fields": {
+        "type": {
+          "type": "string",
+          "required": true,
+          "default": "HEATMETER",
+          "description": "Sensor type identifier"
+        },
+        "class": {
+          "type": "string",
+          "required": true,
+          "default": "UPS3",
+          "description": "Flow meter hardware class"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "description": "Display name for the heat meter"
+        },
+        "mode": {
+          "type": "string",
+          "required": true,
+          "enum": ["CS1", "CS2", "CS3", "CP1", "CP2", "PP1", "PP2"],
+          "description": "Grundfos UPS3 operating curve mode"
+        },
+        "id": {
+          "type": "int",
+          "default": 0,
+          "description": "Unique sensor ID"
+        },
+        "flowTempId": {
+          "type": "int",
+          "required": true,
+          "description": "THERM sensor id used for flow temperature"
+        },
+        "returnTempId": {
+          "type": "int",
+          "required": true,
+          "description": "THERM sensor id used for return temperature"
+        },
+        "shc": {
+          "type": "float",
+          "default": 4.2,
+          "description": "Specific heat capacity of fluid in kJ/(kg·K) (4.2 for water)"
+        },
+        "emonFlowId": {
+          "type": "int",
+          "default": 0,
+          "description": "Emoncms feed ID for flow rate in l/min (0=disabled)"
+        },
+        "emonPowerId": {
+          "type": "int",
+          "default": 0,
+          "description": "Emoncms feed ID for thermal power in Watts (0=disabled)"
+        }
+      }
+    }
+  }
+}

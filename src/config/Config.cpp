@@ -10,7 +10,7 @@
 
 #include <cJSON.h>
 
-const char* k_versionStr = "v26.12.01a";
+const char* k_versionStr = "v26.12.01b";
 
 static Config* s_instance = nullptr;
 
@@ -84,8 +84,6 @@ static const KeyPathMapping k_keyMappings[] = {
    { "UPDATE_EMONCMS",        "integrations", "emoncms", "UPDATE_EMONCMS", "bool" },
    { "EMONCMS_APIKEY",        "integrations", "emoncms", "EMONCMS_APIKEY", "string" },
    { "EMON_INSECURE",         "integrations", "emoncms", "EMON_INSECURE", "bool" },
-   //    openweather
-   { "OPENWEATHER_INSECURE",  "integrations", "openweather", "OPENWEATHER_INSECURE", "bool" },
 
    // ui
    //    display

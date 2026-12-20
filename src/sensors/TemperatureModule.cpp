@@ -153,8 +153,9 @@ bool TemperatureModule::addOpenWeather( cJSON *sensor )
          if ( openSensor->m_url )
          {
             strcpy( openSensor->m_url,url.c_str() );
+            openSensor->m_insecure = getBoolFromcJSON( sensor,"insecure",false );
 
-            TVMG_DEBUG( "OpenWeather: name %s at %s",name.c_str(),openSensor->m_url );
+            TVMG_DEBUG( "OpenWeather: name %s at %s (insecure=%d)",name.c_str(),openSensor->m_url,openSensor->m_insecure );
             TVMG_DEBUG( "Id %u, feed %u",tempSensor->m_data.m_id,tempSensor->m_data.m_emonFeedId );
 
             tempSensor->m_isValid = true;
@@ -526,7 +527,7 @@ bool TemperatureModule::getTemperatures()
          if ( m_sensors[ i ].m_type == OPENWEATHERAPI )
          {
             const char *name = getSensorName( THERM,m_sensors[ i ].m_data.m_id ).c_str();
-            m_sensors[ i ].m_data.m_temp = fetchOpenWeather( m_sensors[ i ].m_openWeather.m_url );
+            m_sensors[ i ].m_data.m_temp = fetchOpenWeather( m_sensors[ i ].m_openWeather.m_url, m_sensors[ i ].m_openWeather.m_insecure );
 
             TVMG_DEBUG( "Raw temperature of %s : %.2f",name,m_sensors[ i ].m_data.m_temp );
          }
@@ -764,15 +765,14 @@ q1p8oZFA+OBcz3FYWpDIe5j0NWKlw9hXsTyPY/HeZUV59akskSOSRSmDfe8wJDPX
 // Some long duration requests to get weather data from openweather HTTP API
 // so added timeouts to see if that helps - more testing required
 
-float TemperatureModule::fetchOpenWeather( const String &url )
+float TemperatureModule::fetchOpenWeather( const String &url, bool insecure )
 {
    float temperature = TEMPERATURE_INVALID;
    static uint timeoutMS = 2000;
-   static bool openWeatherInsecure = (( GET_REGISTRY_INT( OPENWEATHER_INSECURE ) == 1 ) ? true : false );
 
    WiFiClientSecure client;
 
-   if ( openWeatherInsecure )
+   if ( insecure )
    {
       client.setInsecure();
    }

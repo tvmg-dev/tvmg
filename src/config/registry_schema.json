@@ -162,14 +162,6 @@
           "default": 0,
           "description": "Allow insecure SSL connections to Emoncms (1=insecure, 0=secure)"
         }
-      },
-      "openweather": {
-        "description": "OpenWeather API settings",
-        "OPENWEATHER_INSECURE": {
-          "type": "bool",
-          "default": 0,
-          "description": "Allow insecure SSL connections to OpenWeather (1=insecure, 0=secure)"
-        }
       }
     },
     "ui": {
