@@ -48,4 +48,4 @@ This same data can be used by the emoncms heatpump app, also used by the install
 
 
 
-[LG Setup]({{ '/docs/install/lg-connection' | relative_url }})
+[Home]({{ '/' | relative_url }})

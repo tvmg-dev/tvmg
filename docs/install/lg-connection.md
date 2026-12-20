@@ -2,7 +2,7 @@
 # LG connectivity
 permalink: /docs/install/lg-connection/
 ---
-[Home]({{ '/' | relative_url }})
+[← Installation]({{ '/docs/install/installation/' | relative_url }})
 
 # LG Setup
 
@@ -58,7 +58,7 @@ With the physical connection made to the LG then the next step is to ensure that
 
 DIP switch 1 and 2 of the SW1 PCB switch must be set to the ON position, which is likely opposite to the default settings.  The following shows the settings and switches from the installation manual.
 
-\*Note: It isn’t known whether the PCB layout is different between the case 1 and case 2 variants of the series 3 ThermaV.
+\*Note: It isn’t known whether the PCB layout is different between the case 1 and case 2 variants of the series 3 ThermaV.  There is also some confusion regarding the position of switch 2 - it may be that older models, case 2 perhaps, should have switch 2 in the OFF position.  If there are modbus communications issues then this may be a cause of the problems.
 
 <div style="display: flex; gap: 20px; align-items: flex-start; ">
   <img src="{{ '/docs/install/images/series-3-dip.jpg' | relative_url }}" style="max-height: 500px; width: auto;">
@@ -99,3 +99,5 @@ ___
 # Next Steps
 
 At this stage the LG has been wired for modbus operation and its slave address changed to a unique value.  The unit should now be closed ready for normal operation as all the changes necessary for the LG have been completed.  
+
+[Next: TVMG Flasher →]({{ '/docs/install/flash/' | relative_url }})
