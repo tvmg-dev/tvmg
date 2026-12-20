@@ -1,0 +1,293 @@
+{
+  "type": "THERMAV",
+  "registers": [
+    {
+      "type": 1,
+      "name": "heating-on",
+      "addr": 0,
+      "emonFeedId": 0
+    },
+    {
+      "type": 1,
+      "name": "dhw-on",
+      "addr": 1,
+      "emonFeedId": 0
+    },
+    {
+      "type": 1,
+      "name": "silent-on",
+      "addr": 2,
+      "emonFeedId": 0
+    },
+    {
+      "type": 2,
+      "name": "low-flow-state",
+      "addr": 0,
+      "emonFeedId": 0
+    },
+    {
+      "type": 2,
+      "name": "water-pump-active",
+      "addr": 1,
+      "emonFeedId": 0
+    },
+    {
+      "type": 2,
+      "name": "external-wp-active",
+      "addr": 2,
+      "emonFeedId": 0
+    },
+    {
+      "type": 2,
+      "name": "compressor-active",
+      "addr": 3,
+      "emonFeedId": 0
+    },
+    {
+      "type": 2,
+      "name": "defrost-active",
+      "addr": 4,
+      "emonFeedId": 0
+    },
+    {
+      "type": 2,
+      "name": "dhw-active",
+      "addr": 5,
+      "emonFeedId": 0
+    },
+    {
+      "type": 2,
+      "name": "legionella-active",
+      "addr": 6,
+      "emonFeedId": 0
+    },
+    {
+      "type": 2,
+      "name": "silent-active",
+      "addr": 7,
+      "emonFeedId": 0
+    },
+    {
+      "type": 2,
+      "name": "dhw-boost-active",
+      "addr": 12,
+      "emonFeedId": 0
+    },
+    {
+      "type": 3,
+      "name": "operating-mode",
+      "addr": 0,
+      "emonFeedId": 0
+    },
+    {
+      "type": 3,
+      "name": "control-method",
+      "addr": 1,
+      "emonFeedId": 0
+    },
+    {
+      "type": 3,
+      "name": "heating-target",
+      "addr": 2,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 3,
+      "name": "room-c1-temp",
+      "addr": 3,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 3,
+      "name": "ai-offset",
+      "addr": 4,
+      "emonFeedId": 0
+    },
+    {
+      "type": 3,
+      "name": "dhw-target",
+      "addr": 8,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "error",
+      "addr": 0,
+      "emonFeedId": 0
+    },
+    {
+      "type": 4,
+      "name": "odu-cycle",
+      "addr": 1,
+      "emonFeedId": 0
+    },
+    {
+      "type": 4,
+      "name": "inlet-temp",
+      "addr": 2,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "outlet-temp",
+      "addr": 3,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "backup-temp",
+      "addr": 4,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "dhw-temp",
+      "addr": 5,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "solar-temp",
+      "addr": 6,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "room-temp",
+      "addr": 7,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "flow-rate",
+      "addr": 8,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "flow-c2-temp",
+      "addr": 9,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "room-c2-temp",
+      "addr": 10,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "energy-state",
+      "addr": 11,
+      "emonFeedId": 0
+    },
+    {
+      "type": 4,
+      "name": "outside-temp",
+      "addr": 12,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "pipe-in-temp",
+      "addr": 16,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "pipe-out-temp",
+      "addr": 17,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "suction-temp",
+      "addr": 18,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "discharge-temp",
+      "addr": 19,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "hex-temp",
+      "addr": 20,
+      "emonFeedId": 0,
+      "scaling": 0.1
+    },
+    {
+      "type": 4,
+      "name": "ignore",
+      "addr": 21,
+      "emonFeedId": 0
+    },
+    {
+      "type": 4,
+      "name": "high-pressure",
+      "addr": 22,
+      "emonFeedId": 0
+    },
+    {
+      "type": 4,
+      "name": "low-pressure",
+      "addr": 23,
+      "emonFeedId": 0
+    },
+    {
+      "type": 4,
+      "name": "compressor-hz",
+      "addr": 24,
+      "emonFeedId": 0
+    },
+    {
+      "type": 8,
+      "name": "heat-output",
+      "addr": 0,
+      "emonFeedId": 0
+    },
+    {
+      "type": 8,
+      "name": "low-press-temp",
+      "addr": 1,
+      "emonFeedId": 0
+    },
+    {
+      "type": 8,
+      "name": "high-press-temp",
+      "addr": 2,
+      "emonFeedId": 0
+    },
+    {
+      "type": 8,
+      "name": "cal-cop",
+      "addr": 3,
+      "emonFeedId": 0
+    },
+    {
+      "type": 8,
+      "name": "compress-ratio",
+      "addr": 4,
+      "emonFeedId": 0
+    }
+  ]
+}

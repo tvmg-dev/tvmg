@@ -1,0 +1,38 @@
+{
+  "update": {
+    "delivery": {
+      "UPDATE_MODE": "manual",
+      "UPDATE_GROUP": "release"
+    }
+  },
+  "network": {
+    "wifi": {
+      "WIFI_SSID": "",
+      "WIFI_PASSWORD": ""
+    },
+    "mdns": {
+      "MDNS_NAME": "tvmg"
+    }
+  },
+  "email": {
+    "smtp": {
+      "SMTP_HOST": "smtp.gmail.com",
+      "SMTP_PORT": 465
+    },
+    "account": {
+      "ACCOUNT_EMAIL": "",
+      "ACCOUNT_PASSWORD": ""
+    },
+    "delivery": {
+      "SEND_EMAILS": false,
+      "RECIPIENT_EMAIL": "",
+      "DAILY_EMAIL_HOUR": 18
+    }
+  },
+  "integrations": {
+    "emoncms": {
+      "UPDATE_EMONCMS": false,
+      "EMONCMS_APIKEY": ""
+    }
+  }
+}

@@ -1,32 +1,65 @@
 {
-  "version": "1.0",
-  "description": "Registry schema for ThermaV configuration - independent JSON structure",
+  "version": "1.1",
+  "description": "Registry schema for ThermaV config.json - synced with Config.cpp k_keyMappings",
+  "levels": {
+    "basic": "General end-user configuration",
+    "advanced": "Optional tuning and diagnostics",
+    "dev": "Development and stress testing only"
+  },
   "registry": {
+    "update": {
+      "description": "Firmware OTA update settings",
+      "delivery": {
+        "description": "OTA delivery configuration",
+        "OTA_MANIFEST_URL": {
+          "type": "string",
+          "level": "advanced",
+          "default": "",
+          "description": "Override URL for the OTA manifest JSON"
+        },
+        "UPDATE_MODE": {
+          "type": "string",
+          "level": "basic",
+          "default": "manual",
+          "description": "Firmware update mode (e.g. manual, auto)"
+        },
+        "UPDATE_GROUP": {
+          "type": "string",
+          "level": "basic",
+          "default": "release",
+          "description": "OTA release channel/group (e.g. release, alpha)"
+        }
+      }
+    },
     "network": {
       "description": "Network and connectivity settings",
       "wifi": {
         "description": "WiFi configuration",
         "WIFI_SSID": {
           "type": "string",
+          "level": "basic",
           "default": "",
           "description": "WiFi SSID to connect to"
         },
         "WIFI_PASSWORD": {
           "type": "string",
+          "level": "basic",
           "default": "",
           "description": "WiFi password"
         },
         "WIFI_CONNECT_TIMEOUT": {
           "type": "int",
-          "default": 20,
-          "description": "WiFi connection timeout in seconds"
+          "level": "advanced",
+          "default": 60000,
+          "description": "WiFi connection timeout in milliseconds"
         }
       },
       "mdns": {
         "description": "mDNS configuration",
         "MDNS_NAME": {
           "type": "string",
-          "default": "thermav",
+          "level": "basic",
+          "default": "tvmg",
           "description": "mDNS hostname for device discovery"
         }
       },
@@ -34,19 +67,22 @@
         "description": "NTP time synchronization settings",
         "NTP_UPDATE_TIMEOUT": {
           "type": "int",
-          "default": 30,
-          "description": "NTP update timeout in seconds"
+          "level": "advanced",
+          "default": 60000,
+          "description": "NTP update timeout in milliseconds"
         }
       },
       "udp": {
         "description": "UDP broadcast/listen settings",
         "BROADCAST_UDP_PORT": {
           "type": "int",
+          "level": "dev",
           "default": 9999,
           "description": "UDP broadcast port for sending data"
         },
         "LISTEN_UDP_PORT": {
           "type": "int",
+          "level": "dev",
           "default": 9998,
           "description": "UDP listen port for receiving data"
         }
@@ -58,12 +94,14 @@
         "description": "SMTP server settings",
         "SMTP_HOST": {
           "type": "string",
+          "level": "basic",
           "default": "smtp.gmail.com",
           "description": "SMTP server hostname"
         },
         "SMTP_PORT": {
           "type": "int",
-          "default": 587,
+          "level": "basic",
+          "default": 465,
           "description": "SMTP server port"
         }
       },
@@ -71,11 +109,13 @@
         "description": "Email account credentials",
         "ACCOUNT_EMAIL": {
           "type": "string",
+          "level": "basic",
           "default": "",
           "description": "Email account for sending emails"
         },
         "ACCOUNT_PASSWORD": {
           "type": "string",
+          "level": "basic",
           "default": "",
           "description": "Email account password or app-specific password"
         }
@@ -84,16 +124,19 @@
         "description": "Email delivery settings",
         "SEND_EMAILS": {
           "type": "bool",
-          "default": 0,
-          "description": "Enable/disable email sending (0=disabled, 1=enabled)"
+          "level": "basic",
+          "default": false,
+          "description": "Enable/disable email sending"
         },
         "RECIPIENT_EMAIL": {
           "type": "string",
+          "level": "basic",
           "default": "",
           "description": "Primary recipient email address"
         },
         "DAILY_EMAIL_HOUR": {
           "type": "int",
+          "level": "basic",
           "default": 18,
           "description": "Hour of day (0-23) to send daily email report"
         }
@@ -105,17 +148,20 @@
         "description": "Logging output destinations",
         "ENABLE_SERIAL_LOGGING": {
           "type": "bool",
-          "default": 1,
+          "level": "advanced",
+          "default": false,
           "description": "Enable logging to serial console"
         },
         "UDP_LOGGING_ENABLE": {
           "type": "bool",
-          "default": 0,
+          "level": "dev",
+          "default": false,
           "description": "Enable logging to UDP network"
         },
         "LOG_TO_UDP_PORT": {
           "type": "int",
-          "default": 5000,
+          "level": "dev",
+          "default": 51010,
           "description": "UDP port for network logging"
         }
       },
@@ -123,22 +169,26 @@
         "description": "Logging level and content settings",
         "DEBUG_LEVEL_ENABLED": {
           "type": "bool",
-          "default": 0,
+          "level": "advanced",
+          "default": false,
           "description": "Enable debug-level logging output"
         },
         "LOG_TIMESTAMP": {
           "type": "bool",
-          "default": 1,
+          "level": "advanced",
+          "default": true,
           "description": "Include timestamps in log messages"
         },
         "LOG_TIMING": {
           "type": "bool",
-          "default": 0,
+          "level": "dev",
+          "default": false,
           "description": "Log timing information (performance metrics)"
         },
         "LOG_MEMSTATS": {
           "type": "bool",
-          "default": 0,
+          "level": "advanced",
+          "default": false,
           "description": "Log memory statistics"
         }
       }
@@ -149,18 +199,21 @@
         "description": "Emoncms integration settings",
         "UPDATE_EMONCMS": {
           "type": "bool",
-          "default": 1,
+          "level": "basic",
+          "default": false,
           "description": "Enable/disable Emoncms updates"
         },
         "EMONCMS_APIKEY": {
           "type": "string",
+          "level": "basic",
           "default": "",
-          "description": "API key for Emoncms"
+          "description": "Write API key for Emoncms (32 hex characters)"
         },
         "EMON_INSECURE": {
           "type": "bool",
-          "default": 0,
-          "description": "Allow insecure SSL connections to Emoncms (1=insecure, 0=secure)"
+          "level": "advanced",
+          "default": false,
+          "description": "Skip TLS certificate validation for Emoncms"
         }
       }
     },
@@ -169,9 +222,10 @@
       "display": {
         "description": "Display/screensaver settings",
         "USERIO_SCREENSAVER": {
-          "type": "int",
-          "default": 300,
-          "description": "Screensaver timeout in seconds (0=disabled)"
+          "type": "bool",
+          "level": "advanced",
+          "default": true,
+          "description": "Enable/disable display screensaver"
         }
       }
     },
@@ -181,57 +235,63 @@
         "description": "Web interface debug settings",
         "HIDDEN_WEB_PAGE": {
           "type": "string",
+          "level": "dev",
           "default": "",
-          "description": "Hidden web page path accessible only to admin"
+          "description": "Hidden debug web page path"
         },
         "WEBPAGE_DEBUG_SECTION": {
           "type": "bool",
-          "default": 0,
+          "level": "dev",
+          "default": false,
           "description": "Show debug section on web pages"
         },
         "SHOW_ALL_FILES": {
           "type": "bool",
-          "default": 0,
-          "description": "Show all filesystem files in web interface"
+          "level": "dev",
+          "default": false,
+          "description": "Show hidden filesystem files in web interface"
         }
       },
       "hardware": {
         "description": "Hardware debug controls",
         "DEBUGPAGE_HWRESET": {
           "type": "bool",
-          "default": 0,
+          "level": "dev",
+          "default": false,
           "description": "Enable hardware reset button on debug page"
         },
         "DEBUGPAGE_CPU0_TASKWDT": {
           "type": "bool",
-          "default": 0,
+          "level": "dev",
+          "default": false,
           "description": "Enable task watchdog timer test on debug page"
         }
       },
       "diagnostics": {
-        "description": "Diagnostic tests and monitoring",
+        "description": "Diagnostic tests and boot logging",
         "HEAP_TEST_SIZE": {
           "type": "int",
+          "level": "dev",
           "default": 0,
           "description": "Heap allocation test size in bytes (0=disabled)"
         },
         "ASSERT_FOR_FAST_BOOT": {
-          "type": "int",
-          "default": 0,
+          "type": "bool",
+          "level": "dev",
+          "default": false,
           "description": "Assert for debugging fast boot sequence"
-        }
-      },
-      "reporting": {
-        "description": "Debug reporting settings",
-        "SEND_DAILY_DEBUG": {
-          "type": "bool",
-          "default": 0,
-          "description": "Send daily debug log via email"
         },
-        "KEEP_DEBUG_LOG": {
+        "EARLY_BOOT_LOG": {
           "type": "bool",
-          "default": 1,
-          "description": "Persist debug log across reboots (1=keep, 0=clear)"
+          "level": "advanced",
+          "default": false,
+          "description": "Capture early boot log messages"
+        },
+        "SEND_BOOT_LOG": {
+          "type": "bool",
+          "level": "advanced",
+          "default": false,
+          "description": "Send boot log via email after startup"
         }
       }
     }

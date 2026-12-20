@@ -225,7 +225,7 @@ LGHeatPump::LGHeatPump( ModbusMaster *master ) :
 
             strncpy( m_softwareVersion,getStringFromcJSON( sensor,"software" ).c_str(),MAX_LGSOFTWARE_LENGTH );
 
-            m_logRegisters = getBoolFromcJSON( sensor,"write",true );
+            m_logRegisters = getBoolFromcJSON( sensor,"write",false );
             series = getIntFromcJSON( sensor,"series",4 );
             m_modbusAddress = getIntFromcJSON( sensor,"address",0x11 );
             s_modbusAddress = m_modbusAddress;

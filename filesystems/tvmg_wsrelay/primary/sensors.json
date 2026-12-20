@@ -1,0 +1,9 @@
+[
+  {
+    "type": "LGHEATPUMP",
+    "name": "ThermaV",
+    "address": 17,
+    "series": 4,
+    "software": "3064"
+  }
+]
