@@ -1,0 +1,18 @@
+{
+  "$schema": "https://esphome.github.io/esp-web-tools/manifest.schema.json",
+  "name": "TVMG (Waveshare ESP32-S3 Relay 1CH)",
+  "version": "v26.12.01",
+  "new_install_prompt_erase": false,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "tvmg_wsrelay_factory.bin",
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}

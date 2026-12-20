@@ -36,7 +36,7 @@ There are of course some basic requirements in order to use this software.
 - The LG outdoor unit requires two DIP switches to be set to a specific position.
 - The controller requires a power supply.  A USB charger and type-C connector can be used.
 - The device requires a good 2.4 GHz WiFi connection, and it is recommended that the home router assigns the same IP address to it.
-- A computer to one-time flash the initial image to the controller via USB.
+- A computer to one-time flash the initial image to the controller via USB (using the [Web Flasher]({{ '/docs/install/flash/' | relative_url }})).
 - A computer/phone/tablet that can connect to the device's 2.4 GHz WiFi Access Point to perform initial configuration.
 - An email account that can be configured to send and receive emails.  GMail for example can be used for such purposes.
 
