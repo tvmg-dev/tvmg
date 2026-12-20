@@ -10,7 +10,7 @@
 
 #include <cJSON.h>
 
-const char* k_versionStr = "v26.10.01c";
+const char* k_versionStr = "v26.12.01a";
 
 static Config* s_instance = nullptr;
 
