@@ -11,8 +11,6 @@
 #include <WiFi.h>
 #include <cJSON.h>
 
-#include <ModbusMaster.h>
-
 #include "src/config/Config.h"
 
 #include "src/userio/Indicator.h"
@@ -489,23 +487,23 @@ bool  LGHeatPump::getModbusData( ModbusType type,uint8_t start,uint8_t end )
 
    switch( type )
    {
-      case COIL: mbusRes = m_modbus->readCoils( m_registers[ start ].m_address,numRegs );
+      case COIL: mbusRes = m_modbus->readCoils( m_modbusAddress,m_registers[ start ].m_address,numRegs );
                  typeStr = "coils";
                  break;
-      case DISCRETE: mbusRes = m_modbus->readDiscreteInputs( m_registers[ start ].m_address,numRegs );
+      case DISCRETE: mbusRes = m_modbus->readDiscreteInputs( m_modbusAddress,m_registers[ start ].m_address,numRegs );
                  typeStr = "discretes";
                  break;
-      case HOLDING: mbusRes = m_modbus->readHoldingRegisters( m_registers[ start ].m_address,numRegs );
+      case HOLDING: mbusRes = m_modbus->readHoldingRegisters( m_modbusAddress,m_registers[ start ].m_address,numRegs );
                  typeStr = "holding";
                  break;
-      case INPUTR: mbusRes = m_modbus->readInputRegisters( m_registers[ start ].m_address,numRegs );
+      case INPUTR: mbusRes = m_modbus->readInputRegisters( m_modbusAddress,m_registers[ start ].m_address,numRegs );
                  typeStr = "inputs";
                  break;
       default: TVMG_WARN( "Invalid modbus request type" );
                return false;
    }
 
-   if ( mbusRes != ModbusMaster::ku8MBSuccess )
+   if ( mbusRes != ModbusMaster::MB_SUCCESS )
    {
       TVMG_ERROR( "Failed to get %u %s from %u [error %u]",numRegs,typeStr.c_str(),m_registers[ start ].m_address,numRegs,mbusRes );
       return false;
@@ -627,8 +625,6 @@ void  LGHeatPump::getLGData()
    do
    {
       bool modbusFailed = false;
-
-      m_modbus->setSlaveId( m_modbusAddress );
 
       uint8_t  start,end;
 
@@ -1296,8 +1292,6 @@ void  scanLGModbus()
 
    if ( s_master && s_modbusScanRegisterType != LGHeatPump::INVALID )
    {
-      s_master->setSlaveId( s_modbusAddress );
-
       if ( s_modbusScanAddr < 65535 && !completed )
       {
          TVMG_DEBUG( "scan type %u from %u",s_modbusScanRegisterType,s_modbusScanAddr );
@@ -1314,18 +1308,18 @@ void  scanLGModbus()
             switch( s_modbusScanRegisterType )
             {
                case LGHeatPump::COIL:
-                  modbusRes = s_master->readCoils( addr,8 );
+                  modbusRes = s_master->readCoils( s_modbusAddress,addr,8 );
                   addr += 8;
                   break;
                case LGHeatPump::DISCRETE:
-                  modbusRes = s_master->readDiscreteInputs( addr,8 );
+                  modbusRes = s_master->readDiscreteInputs( s_modbusAddress,addr,8 );
                   addr += 8;
                   break;
                case LGHeatPump::HOLDING:
-                  modbusRes = s_master->readInputRegisters( addr++,1 );
+                  modbusRes = s_master->readInputRegisters( s_modbusAddress,addr++,1 );
                   break;
                case LGHeatPump::INPUTR:
-                  modbusRes = s_master->readInputRegisters( addr++,1 );
+                  modbusRes = s_master->readInputRegisters( s_modbusAddress,addr++,1 );
                   break;
                default:
                   return;

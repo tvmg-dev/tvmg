@@ -2,10 +2,10 @@ function espbuild()
 {
   # 1. Parameter Handling
   local boardName=""
-  local factoryMode=false   # Changed default to false
-  local buildMain=true      # Added to toggle main image compilation
-  local releaseMode=false   # New release option
-  local cleanRequested=false # Track if -c or -a was used
+  local factoryMode=false     # Changed default to false
+  local buildMain=true        # Added to toggle main image compilation
+  local releaseMode=false     # New release option
+  local cleanRequested=false  # Track if -c or -a was used
   local verbosity="--verbose"
   local dockerUser=""
   local numJobs=4
@@ -18,8 +18,8 @@ function espbuild()
         printf " -h : display help\n"
         printf " -c : clean (remove specific board cache and output folders)\n"
         printf " -f : build factory image only\n"
-        printf " -a : clean, main image and factory image (all)\n"
-        printf " -r : release, copy binary to ${releaseDir} with version suffix\n"
+        printf " -a : all - clean, main and factory images\n"
+        printf " -r : release (clean & main), copy binary to ${releaseDir} with version suffix\n"
         return 0
         ;;
       -c)

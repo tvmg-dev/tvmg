@@ -58,8 +58,7 @@ Redistribution and use in source and binary forms, with or without modification,
       <tr><td>AsyncTCP</td><td>LGPL 3.0</td><td>3.3.1</td></tr>
       <tr><td>Dallas Temp. Controller</td><td>LGPL 2.1</td><td>3.9.0</td></tr>
       <tr><td>ESPASync Webserver</td><td>LGPL 3.0</td><td>3.4.5</td></tr>
-      <tr><td>ModbusMaster</td><td>GPL 3.0 / Apache 2.0</td><td>2.0.1</td></tr>
-      <tr><td>modbus-esp8266</td><td>BSD 3-Clause</td><td>4.1.0</td></tr>
+      <tr><td>modbus-esp8266</td><td>BSD 3-Clause</td><td>4.1.1</td></tr>
       <tr><td>OneWire</td><td>Unique</td><td>2.3.8</td></tr>
       <tr><td>ReadyMail</td><td>MIT</td><td>0.3.6</td></tr>
       %GFX_LIBRARY%

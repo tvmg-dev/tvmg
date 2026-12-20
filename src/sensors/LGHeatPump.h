@@ -13,6 +13,7 @@
 #include <time.h>
 
 #include "src/userio/Indicator.h"
+#include "src/network/ModbusMaster.h"
 
 #define  MAX_HP_REGISTERS      50
 #define  MAX_LGSOFTWARE_LENGTH 32
@@ -165,7 +166,7 @@ private:
    LGStatus       m_currentStatus;
    uint8_t        m_numRegisters;
    uint8_t        m_series;
-   ModbusMaster   *m_modbus;
+   ModbusMaster     *m_modbus;
    uint16_t       m_modbusAddress;
    char           m_softwareVersion[ MAX_LGSOFTWARE_LENGTH ];
    int32_t        m_millisLastAquisition;       // milliseconds since last acquisition

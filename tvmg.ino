@@ -8,7 +8,6 @@
 
 #include <SD.h>
 #include <FS.h>
-#include <ModbusMaster.h>
 
 #include <time.h>
 
@@ -34,7 +33,7 @@
 #include "src/network/WebServer.h"
 #include "src/network/Update.h"
 
-#include "src/network/ModbusTCP.h"
+#include "src/network/ModbusMaster.h"
 
 // ---------------------------------------------------------------------
 
@@ -43,7 +42,6 @@ ModbusMaster* modbusMaster = nullptr;
 TemperatureModule* tempModule = nullptr;
 PowerModule* powerModule = nullptr;
 ShellyPowerModule* shellyPowerModule = nullptr;
-ModbusTCP* modbusTCP = nullptr;
 Storage* storageModule = nullptr;
 HeatMeterModule* heatMeterModule = nullptr;
 Display* display = nullptr;
@@ -208,16 +206,6 @@ void newConfiguration( void )
 // ---------------------------------------------------------------------
 // Configure modbus
 
-void modbusPreTransmission()
-{
-   digitalWrite( hwConfig->ModBus485EnGPIO,1 );
-}
-
-void modbusPostTransmission()
-{
-   digitalWrite( hwConfig->ModBus485EnGPIO,0 );
-}
-
 void  configureModBus()
 {
    TVMG_DEBUG( "Checking for MODBUSTCP" );
@@ -231,16 +219,14 @@ void  configureModBus()
 
    if ( isSensorRequired( MODBUSTCP_SENSOR_NAME ) > 0 )
    {
-      modbusTCP = new ModbusTCP();
-      modbusTCP->initialise();
+      modbusMaster = new ModbusMaster();
 
-      if ( !modbusTCP->isOk() )
+      if ( !modbusMaster->beginTcp() )
       {
          TVMG_WARN( "ModbusTCP is NOK !" );
-         modbusTCP = nullptr;
+         delete modbusMaster;
+         modbusMaster = nullptr;
       }
-
-      modbusMaster = modbusTCP;
    }
    else
    {
@@ -285,22 +271,15 @@ void  configureModBus()
          else
          {
             TVMG_MSG( "Creating modbus Master" );
-            modbusMaster = new ModbusMaster;
-            // If enabled setup the MAX3485 device, need to set the device enable high for transmit to slaves
-            // and low for receive.  The ModbusMaster has callbacks to facilitate that.
+            modbusMaster = new ModbusMaster();
 
-            if ( hwConfig->ModBus485EnGPIO != -1 )
+            // modbus-esp8266 drives the MAX3485 DE pin itself. -1 leaves it unused.
+            if ( !modbusMaster->beginRtu( hwSerial,hwConfig->ModBus485EnGPIO ) )
             {
-               pinMode( hwConfig->ModBus485EnGPIO,OUTPUT );
-               modbusMaster->preTransmission( modbusPreTransmission );
-               modbusMaster->postTransmission( modbusPostTransmission );
-
-               // Pull the enable low to set to listening mode
-
-               modbusPostTransmission();
+               TVMG_WARN( "Modbus RTU master is NOK !" );
+               delete modbusMaster;
+               modbusMaster = nullptr;
             }
-
-            modbusMaster->begin( 1, *hwSerial );
          }
       }
    }

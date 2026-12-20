@@ -148,12 +148,10 @@ bool PowerModule::getPower( uint8_t index )
 
       Indicator::Scoped guard( m_indicator );
 
-      m_modbus->setSlaveId( m_sensors[ index ].m_address );
-
       // Read the 9 registers of the PZEM-16
-      modbusResult = m_modbus->readInputRegisters( 0x0,9 );
+      modbusResult = m_modbus->readInputRegisters( m_sensors[ index ].m_address,0x0,9 );
 
-      if ( modbusResult != ModbusMaster::ku8MBSuccess )
+      if ( modbusResult != ModbusMaster::MB_SUCCESS )
       {
          TVMG_WARN( "Failed to obtain power info for %s",name );
          m_sensors[ index ].m_data.m_energy = ENERGY_INVALID;

@@ -9,9 +9,8 @@
 #ifndef POWER_MODULE_H
 #define POWER_MODULE_H
 
-#include <ModbusMaster.h>
-
 #include "src/config/Config.h"
+#include "src/network/ModbusMaster.h"
 
 #include "src/userio/Indicator.h"
 
