@@ -16,9 +16,9 @@ function espbuild()
         printf "Usage: espbuild [options] [boardName]\n"
         printf " -h : display help\n"
         printf " -c : clean (remove specific board cache and output folders)\n"
-        printf " -f : build factory image only (output to releases/<board>)\n"
+        printf " -f : build factory image only (output to binaries/releases)\n"
         printf " -a : all - clean, main and factory images\n"
-        printf " -r : release (clean & main), copy binary to releases/<board> with version suffix\n"
+        printf " -r : release (clean & main), copy binary to binaries/releases with version suffix\n"
         return 0
         ;;
       -c)
@@ -51,7 +51,8 @@ function espbuild()
   # Output paths - for the build cache and final artefacts
   local buildCache="build/${boardName}/cache"
   local buildOutput="build/${boardName}/output"
-  local releaseDir="$(pwd)/releases/${boardName}"
+  local stagingDir="$(pwd)/binaries/staging"
+  local releaseDir="$(pwd)/binaries/releases"
 
   local localCachePath="$(pwd)/${buildCache}"
   local localOutputPath="$(pwd)/${buildOutput}"
@@ -139,6 +140,11 @@ function espbuild()
         printf "\n\nSuccess, generated: $target_bin\n\n"
         status=0
 
+        mkdir -p "$stagingDir"
+        local staging_bin="${stagingDir}/${boardName}.bin"
+        cp -p "$target_bin" "$staging_bin"
+        printf "Staging binary copied to: %s\n" "$staging_bin"
+
         if [ "$releaseMode" = true ]; then
           mkdir -p "$releaseDir"
 
@@ -155,7 +161,7 @@ function espbuild()
   # Generate full flash image if ok
   if [[ $status -eq 0 && "$factoryMode" == true ]]; then
     mkdir -p "$releaseDir"
-    local factory_bin_rel="releases/${boardName}/${boardName}_factory-${version}.bin"
+    local factory_bin_rel="binaries/releases/${boardName}_factory-${version}.bin"
     eval "$DOCKER_BASE /bin/bash ./scripts/gen_factory_image.sh $boardName $factory_bin_rel"
     status=$?
   fi

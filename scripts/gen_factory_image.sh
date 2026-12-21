@@ -14,9 +14,9 @@ function generate_factory_image() {
     if [[ -z "$factory_bin" ]]; then
         local version=$(sed -nE 's/^[[:space:]]*const[[:space:]]+char[[:space:]]*\*[[:space:]]*k_versionStr[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' src/config/Config.cpp | head -n 1)
         if [[ -n "$version" ]]; then
-            factory_bin="releases/${board_name}/${board_name}_factory-${version}.bin"
+            factory_bin="binaries/releases/${board_name}_factory-${version}.bin"
         else
-            factory_bin="releases/${board_name}/${board_name}_factory.bin"
+            factory_bin="binaries/releases/${board_name}_factory.bin"
         fi
     fi
 

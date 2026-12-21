@@ -164,7 +164,7 @@ subparsers = parser.add_subparsers(dest="command", required=True)
 up_parser = subparsers.add_parser("upload")
 up_parser.add_argument("version", help="Version string (e.g., v26.04.01b)")
 up_parser.add_argument("--device", default="all", choices=list(HW_MAP.keys()) + ["all"])
-up_parser.add_argument("--dir", default=".", help="Local directory containing .bin files")
+up_parser.add_argument("--dir", default="binaries/releases", help="Local directory containing .bin files (default: binaries/releases)")
 
 # Publish Command
 pub_parser = subparsers.add_parser("publish")
