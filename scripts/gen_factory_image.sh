@@ -7,8 +7,18 @@ readonly OTADATA_BIN="/opt/arduino/packages/esp32/hardware/esp32/3.1.0/tools/par
 
 function generate_factory_image() {
     local board_name=$1
+    local factory_bin=$2
     local out_dir="build/${board_name}/output"
     local fs_src_root="filesystems/${board_name}"
+
+    if [[ -z "$factory_bin" ]]; then
+        local version=$(sed -nE 's/^[[:space:]]*const[[:space:]]+char[[:space:]]*\*[[:space:]]*k_versionStr[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' src/config/Config.cpp | head -n 1)
+        if [[ -n "$version" ]]; then
+            factory_bin="releases/${board_name}/${board_name}_factory-${version}.bin"
+        else
+            factory_bin="releases/${board_name}/${board_name}_factory.bin"
+        fi
+    fi
 
     printf "\nFactory Image Generation for: $board_name\n\n"
 
@@ -81,11 +91,13 @@ function generate_factory_image() {
         cp "$app_bin" "$fs_src_root/recovery/factory_app.bin"
     fi
 
+    mkdir -p "$(dirname "$factory_bin")"
+
     # Final merge command
     local merge_args=(
         "--chip" "$chip_type"
         "merge_bin"
-        "-o" "${out_dir}/${board_name}_factory.bin"
+        "-o" "$factory_bin"
         "--fill-flash-size" "$b_size"
         "$boot_offset" "$boot_bin"
         "0x8000" "$part_bin"
@@ -123,10 +135,10 @@ function generate_factory_image() {
     fi
 
     # Finally perform the merge operation
-    printf "Merging into ${board_name}_complete.bin ($b_size)...\n"
+    printf "Merging into ${factory_bin} ($b_size)...\n"
     printf "Arguments: %s\n" "${merge_args[*]}"
     
     $ESPTOOL_BIN "${merge_args[@]}"
 }
 
-generate_factory_image "$1"
+generate_factory_image "$1" "$2"

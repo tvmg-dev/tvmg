@@ -9,7 +9,6 @@ function espbuild()
   local verbosity="--verbose"
   local dockerUser=""
   local numJobs=4
-  local releaseDir="$HOME/projects/tvmg/binaries"
 
   for arg in "$@"; do
     case $arg in
@@ -17,9 +16,9 @@ function espbuild()
         printf "Usage: espbuild [options] [boardName]\n"
         printf " -h : display help\n"
         printf " -c : clean (remove specific board cache and output folders)\n"
-        printf " -f : build factory image only\n"
+        printf " -f : build factory image only (output to releases/<board>)\n"
         printf " -a : all - clean, main and factory images\n"
-        printf " -r : release (clean & main), copy binary to ${releaseDir} with version suffix\n"
+        printf " -r : release (clean & main), copy binary to releases/<board> with version suffix\n"
         return 0
         ;;
       -c)
@@ -38,9 +37,6 @@ function espbuild()
         cleanRequested=true
         releaseMode=true
         ;;
-      -factory)
-        factoryMode=true
-        ;;
       *)
         boardName="$arg"
         ;;
@@ -55,9 +51,19 @@ function espbuild()
   # Output paths - for the build cache and final artefacts
   local buildCache="build/${boardName}/cache"
   local buildOutput="build/${boardName}/output"
+  local releaseDir="$(pwd)/releases/${boardName}"
 
   local localCachePath="$(pwd)/${buildCache}"
   local localOutputPath="$(pwd)/${buildOutput}"
+
+  local version=""
+  if [ "$releaseMode" = true ] || [ "$factoryMode" = true ]; then
+    version=$(sed -nE 's/^[[:space:]]*const[[:space:]]+char[[:space:]]*\*[[:space:]]*k_versionStr[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' src/config/Config.cpp | head -n 1)
+    if [ -z "$version" ]; then
+      printf "Error: could not extract k_versionStr from src/config/Config.cpp\n"
+      return 1
+    fi
+  fi
 
   # Handle cleaning for the specific board only
   if [ "$cleanRequested" = true ]; then
@@ -67,14 +73,8 @@ function espbuild()
     if [ "$buildMain" = false ] && [ "$factoryMode" = false ]; then return 0; fi
   fi
 
-  local win_docs_raw=$(powershell.exe -Command "[Environment]::GetFolderPath('MyDocuments')" 2>/dev/null | tr -d '\r')
-  local win_docs=$(wslpath "$win_docs_raw" 2>/dev/null)
-
-  local localLibraryPath="${win_docs}/Arduino/libraries"
-
   if [[ "$OSTYPE" == "linux-gnu"* ]]; then
       printf "Linux environment\n"
-      localLibraryPath="$(pwd)/libraries"
       dockerUser="-u $(id -u):$(id -g)"
   fi
 
@@ -140,12 +140,6 @@ function espbuild()
         status=0
 
         if [ "$releaseMode" = true ]; then
-          local version=$(perl -nle 'print $1 and exit if /^\s*const\s+char\s*\*\s*k_versionStr\s*=\s*"([^"]*)"/;' src/config/Config.cpp)
-          if [ -z "$version" ]; then
-            printf "Error: could not extract k_versionStr from src/config/Config.cpp\n"
-            return 1
-          fi
-
           mkdir -p "$releaseDir"
 
           local release_bin="${releaseDir}/${boardName}-${version}.bin"
@@ -160,18 +154,10 @@ function espbuild()
 
   # Generate full flash image if ok
   if [[ $status -eq 0 && "$factoryMode" == true ]]; then
-    eval "$DOCKER_BASE /bin/bash ./scripts/gen_factory_image.sh $boardName"
+    mkdir -p "$releaseDir"
+    local factory_bin_rel="releases/${boardName}/${boardName}_factory-${version}.bin"
+    eval "$DOCKER_BASE /bin/bash ./scripts/gen_factory_image.sh $boardName $factory_bin_rel"
     status=$?
-  fi
-
-  # Copy to Windows output
-  if [[ $status -eq 0 && ! -z "$win_docs" ]]; then
-    local windows_dest="${win_docs}/tvmg/${boardName}"
-
-    mkdir -p "${windows_dest}"
-    cp "${localOutputPath}/${boardName}"* "${windows_dest}"
-
-    printf "\nWindows: ${windows_dest} updated\n\n"
   fi
 
   return $status

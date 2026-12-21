@@ -1,3 +1,14 @@
+v26.12.01 - Switch exclusively to modbus-esp8266 (v4.1.1), unifying Modbus
+            RTU/TCP handling and removing the patched ModbusMaster library.
+          - Add Emoncms Setup web page (/emoncms) with async HTTPS proxy to
+            provision feeds, validate API keys, configure the MyHeatpump
+            app, and create the est_thermalW virtual thermal feed.
+          - Move OpenWeatherMap TLS insecure flag from global config.json
+            to per-sensor entries in sensors.json.
+          - Add clean default primary/recovery filesystems for tvmg_wsrelay
+            and default LG heat pump write-register logging to false.
+          - Sync registry_schema.json with Config key mappings (with
+            basic/advanced/dev levels) and add initial sensors_schema.json.
 v26.04.04 - Build fix for tag changes in ReadyMail repo.
             Abort factory image generation on lack of filesystem.
             Avoid local webserver authentication.

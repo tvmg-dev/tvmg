@@ -1,4 +1,5 @@
 .vscode
 build/
+releases/
 libraries/
 factory_app.bin
