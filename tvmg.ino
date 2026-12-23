@@ -8,6 +8,8 @@
 
 #include <SD.h>
 #include <FS.h>
+#include <WiFi.h>
+#include <DNSServer.h>
 
 #include <time.h>
 
@@ -153,9 +155,14 @@ void newConfiguration( void )
    networking = new Networking( networkingInfoCallback );
    networking->startAccessPoint();
 
+   // Captive portal DNS: resolve all hostnames to the AP IP so phones pop up /wifi
+   DNSServer dnsServer;
+   dnsServer.setErrorReplyCode( DNSReplyCode::NoError );
+   dnsServer.start( 53, "*", WiFi.softAPIP() );
+
    TVMG_WARN( "Need to configure via SSID : %s",networking->getSSID().c_str() );
-   TVMG_WARN( "Use %s/manager",networking->getMDNSName().c_str() );
-   TVMG_WARN( "Or %s/manager",networking->getIPAddress().c_str() );
+   TVMG_WARN( "Use %s/wifi",networking->getMDNSName().c_str() );
+   TVMG_WARN( "Or %s/wifi",networking->getIPAddress().c_str() );
 
    if ( display )
    {
@@ -196,10 +203,27 @@ void newConfiguration( void )
 
    setPersistentInt( k_noNetworkCounter,0 );
 
+   uint32_t lastLogMs = millis();
+
    while( 1 )
    {
-      delay( 60 * 1000 );
-      TVMG_DEBUG( "Waiting for configuration..." );
+      dnsServer.processNextRequest();
+
+      if ( isRebootRequired() )
+      {
+         TVMG_MSG( "Reboot requested from AP mode" );
+         delay( 5000 );
+         dnsServer.stop();
+         reboot();
+      }
+
+      if ( millis() - lastLogMs >= 60000 )
+      {
+         lastLogMs = millis();
+         TVMG_DEBUG( "Waiting for configuration..." );
+      }
+
+      delay( 10 );
    }
 }
 

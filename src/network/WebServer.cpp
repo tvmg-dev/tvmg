@@ -22,6 +22,8 @@
 #include <Update.h>
 #include <time.h>
 #include <cJSON.h>
+#include <vector>
+#include <algorithm>
 
 #include "src/config/Config.h"
 #include "src/core/Measurement.h"
@@ -38,6 +40,7 @@
 #include "src/network/html/opensource_html.h"
 #include "src/network/html/reboot_html.h"
 #include "src/network/html/status_html.h"
+#include "src/network/html/wifi_html.h"
 #include "src/network/Networking.h"
 
 // Need static here for web page template processing access
@@ -480,6 +483,11 @@ String processor(const String& var)
 
 void notFound(AsyncWebServerRequest *request)
 {
+  if ( s_networking && s_networking->inAPMode() )
+  {
+    request->redirect( String( "http://" ) + WiFi.softAPIP().toString() + "/wifi" );
+    return;
+  }
   request->send(404, "text/plain", "Page not found");
 }
 
@@ -639,6 +647,7 @@ void WebServer::setupAsyncServer()
       setupFilesHandlers();
       setupControlHandlers();
       setupEmonHandlers();
+      setupWifiHandlers();
       setupMiscHandlers();
 
       m_webServer->onNotFound(notFound);
@@ -858,13 +867,6 @@ void WebServer::setupControlHandlers()
       AUTHENTICATE;
 
       request->send_P(200, "text/html", reboot_html,processor);
-
-      // if we're in Access Point mode then allow immediate reboot
-
-      if ( s_networking->inAPMode() )
-      {
-         reboot();
-      }
 
       setRebootRequired();
    });
@@ -1179,6 +1181,201 @@ void WebServer::setupEmonHandlers()
 
       String resp = String( "{\"jobId\":" ) + String( jobId ) + "}";
       request->send( 202, "application/json", resp );
+   }, nullptr, accumulatePostBody);
+}
+
+void WebServer::setupWifiHandlers()
+{
+   m_webServer->on("/", HTTP_GET, [this](AsyncWebServerRequest *request)
+   {
+      request->redirect( ( m_networking && m_networking->inAPMode() ) ? "/wifi" : "/manager" );
+   });
+
+   m_webServer->on("/wifi", HTTP_GET, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+      request->send_P( 200, "text/html", wifi_html, processor );
+   });
+
+   m_webServer->on("/api/wifi/scan", HTTP_GET, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+
+      bool rescan = request->hasParam( "rescan" ) && ( request->getParam( "rescan" )->value() == "1" );
+      int16_t n = WiFi.scanComplete();
+      bool scanError = false;
+
+      if ( rescan && n != WIFI_SCAN_RUNNING )
+      {
+         WiFi.scanDelete();
+         n = WiFi.scanNetworks( true );
+         TVMG_DEBUG( "WiFi rescan started: %d", n );
+         if ( n == WIFI_SCAN_FAILED )
+         {
+            scanError = true;
+         }
+      }
+      else if ( n == WIFI_SCAN_FAILED )
+      {
+         n = WiFi.scanNetworks( true );
+         TVMG_DEBUG( "WiFi scan started: %d", n );
+         if ( n == WIFI_SCAN_FAILED )
+         {
+            scanError = true;
+         }
+      }
+
+      if ( n == WIFI_SCAN_RUNNING )
+      {
+         request->send( 200, "application/json", "{\"scanning\":true}" );
+         return;
+      }
+
+      struct WifiEntry
+      {
+         String  ssid;
+         int32_t rssi;
+         bool    secure;
+      };
+
+      std::vector<WifiEntry> entries;
+      entries.reserve( n > 0 ? n : 0 );
+
+      for ( int16_t i = 0; i < n; i++ )
+      {
+         String ssid = WiFi.SSID( i );
+         if ( ssid.length() == 0 )
+         {
+            continue;
+         }
+
+         int32_t rssi = WiFi.RSSI( i );
+         bool secure = ( WiFi.encryptionType( i ) != WIFI_AUTH_OPEN );
+
+         bool merged = false;
+         for ( auto &e : entries )
+         {
+            if ( e.ssid == ssid )
+            {
+               if ( rssi > e.rssi )
+               {
+                  e.rssi = rssi;
+                  e.secure = secure;
+               }
+               merged = true;
+               break;
+            }
+         }
+
+         if ( !merged )
+         {
+            entries.push_back( { ssid, rssi, secure } );
+         }
+      }
+
+      std::sort( entries.begin(), entries.end(), []( const WifiEntry &a, const WifiEntry &b ) {
+         return a.rssi > b.rssi;
+      } );
+
+      const char *cfgSsid = GET_REGISTRY_STRING( WIFI_SSID );
+      const char *mdns = GET_REGISTRY_STRING( MDNS_NAME );
+
+      cJSON *root = cJSON_CreateObject();
+      cJSON_AddBoolToObject( root, "scanning", false );
+      cJSON_AddBoolToObject( root, "scanError", scanError );
+      cJSON_AddStringToObject( root, "configuredSsid", cfgSsid ? cfgSsid : "" );
+      cJSON_AddStringToObject( root, "mdnsName", ( mdns && strlen( mdns ) > 0 ) ? mdns : "tvmg" );
+      cJSON_AddBoolToObject( root, "inApMode", ( m_networking && m_networking->inAPMode() ) );
+
+      cJSON *arr = cJSON_CreateArray();
+      for ( const auto &e : entries )
+      {
+         cJSON *item = cJSON_CreateObject();
+         cJSON_AddStringToObject( item, "ssid", e.ssid.c_str() );
+         cJSON_AddNumberToObject( item, "rssi", e.rssi );
+         cJSON_AddBoolToObject( item, "secure", e.secure );
+         cJSON_AddItemToArray( arr, item );
+      }
+      cJSON_AddItemToObject( root, "networks", arr );
+
+      char *rendered = cJSON_PrintUnformatted( root );
+      cJSON_Delete( root );
+
+      if ( rendered )
+      {
+         request->send( 200, "application/json", rendered );
+         free( rendered );
+      }
+      else
+      {
+         request->send( 500, "application/json", "{\"scanning\":false,\"networks\":[]}" );
+      }
+   });
+
+   m_webServer->on("/api/wifi/save", HTTP_POST, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+
+      String *body = static_cast<String *>( request->_tempObject );
+      request->_tempObject = nullptr;
+      if ( !body )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"Empty or oversized body\"}" );
+         return;
+      }
+
+      cJSON *root = cJSON_Parse( body->c_str() );
+      delete body;
+
+      if ( !root )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"Invalid JSON\"}" );
+         return;
+      }
+
+      cJSON *ssidItem = cJSON_GetObjectItem( root, "ssid" );
+      cJSON *passItem = cJSON_GetObjectItem( root, "password" );
+
+      String ssid = ( cJSON_IsString( ssidItem ) && ssidItem->valuestring ) ? String( ssidItem->valuestring ) : String( "" );
+      String pass = ( cJSON_IsString( passItem ) && passItem->valuestring ) ? String( passItem->valuestring ) : String( "" );
+      cJSON_Delete( root );
+
+      ssid.trim();
+      if ( ssid.length() == 0 )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"SSID cannot be empty\"}" );
+         return;
+      }
+      if ( ssid.length() >= MAX_VALUE_LENGTH || pass.length() >= MAX_VALUE_LENGTH )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"SSID or password too long\"}" );
+         return;
+      }
+
+      TVMG_MSG( "WiFi commissioning: saving SSID [%s]", ssid.c_str() );
+      SET_REGISTRY( WIFI_SSID, ssid.c_str() );
+      SET_REGISTRY( WIFI_PASSWORD, pass.c_str() );
+
+      const char *mdns = GET_REGISTRY_STRING( MDNS_NAME );
+      cJSON *resp = cJSON_CreateObject();
+      cJSON_AddBoolToObject( resp, "success", true );
+      cJSON_AddStringToObject( resp, "mdnsName", ( mdns && strlen( mdns ) > 0 ) ? mdns : "tvmg" );
+      cJSON_AddBoolToObject( resp, "inApMode", ( m_networking && m_networking->inAPMode() ) );
+
+      char *rendered = cJSON_PrintUnformatted( resp );
+      cJSON_Delete( resp );
+
+      if ( rendered )
+      {
+         request->send( 200, "application/json", rendered );
+         free( rendered );
+      }
+      else
+      {
+         request->send( 200, "application/json", "{\"success\":true}" );
+      }
+
+      setRebootRequired();
    }, nullptr, accumulatePostBody);
 }
 

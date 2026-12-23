@@ -428,14 +428,16 @@ void TemperatureModule::sample()
 
 void TemperatureModule::addUDPListener()
 {
-   uint16_t  listenPort = GET_REGISTRY_INT( LISTEN_UDP_PORT );
+   int32_t   port = GET_REGISTRY_INT( LISTEN_UDP_PORT );
 
    AsyncUDP *udp = Networking::getListenUDP();
-   if ( listenPort == -1 || ! udp )
+   if ( port <= 0 || port > 65535 || ! udp )
    {
       TVMG_ERROR( "Can't listen as no port & UDP device" );
       return;
    }
+
+   uint16_t listenPort = static_cast<uint16_t>( port );
 
    if( !udp->listen( listenPort ) )
    {

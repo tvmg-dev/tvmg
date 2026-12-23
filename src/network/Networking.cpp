@@ -700,9 +700,18 @@ bool Networking::startAccessPoint()
 
    m_infoCallback( STARTING_AP,String( "Starting AP " ) + m_status.mdnsName );
 
-   WiFi.disconnect();
+   WiFi.setAutoReconnect( false );
+   WiFi.disconnect( false );
+   delay( 100 );
 
-   WiFi.mode( WIFI_AP );
+   // Enable AP+STA and run a clean synchronous scan before starting SoftAP
+   // so nearby SSIDs are already cached without disrupting AP beacon/clients.
+   WiFi.mode( WIFI_AP_STA );
+   delay( 100 );
+
+   int16_t found = WiFi.scanNetworks( false );
+   TVMG_MSG( "AP pre-scan found %d networks", found );
+
    WiFi.softAP( SSID.c_str() );
 
    m_status.SSID = SSID;
@@ -939,7 +948,8 @@ bool  Networking::isConnected()
 
 bool Networking::inAPMode()
 {
-   return ( WiFi.getMode() == WIFI_MODE_AP );
+   wifi_mode_t mode = WiFi.getMode();
+   return ( mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA );
 }
 
 String Networking::getIPAddress()
