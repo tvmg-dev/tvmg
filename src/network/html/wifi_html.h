@@ -95,7 +95,7 @@ const char wifi_html[] PROGMEM = R"rawliteral(
      <div class="form-row" id="manual-row" style="display:none;">
       <span class="form-label">Manual SSID</span>
       <div class="ctrl-group">
-       <input type="text" id="ssid-manual" maxlength="64" spellcheck="false" autocomplete="off" placeholder="Enter WiFi SSID">
+       <input type="text" id="ssid-manual" maxlength="64" spellcheck="false" autocomplete="off" placeholder="Enter WiFi SSID" oninput="updatePassPlaceholder()">
       </div>
      </div>
      <div id="prefill-hint" class="muted" style="display:none; text-align:right; padding:2px 0 4px;"></div>
@@ -131,6 +131,7 @@ const char wifi_html[] PROGMEM = R"rawliteral(
    let hasInitializedSelection = false;
    let lastNetworks = [];
    let configuredSsid = "";
+   let hasConfiguredPassword = false;
    let mdnsName = "tvmg";
    let inApMode = true;
 
@@ -168,6 +169,17 @@ const char wifi_html[] PROGMEM = R"rawliteral(
      });
    }
 
+   function updatePassPlaceholder() {
+     const sel = document.getElementById('ssid-select');
+     const currentSsid = (sel.value === '__manual__')
+       ? document.getElementById('ssid-manual').value.trim()
+       : sel.value;
+     const passInp = document.getElementById('wifi-pass');
+     passInp.placeholder = (hasConfiguredPassword && configuredSsid && currentSsid === configuredSsid)
+       ? 'Leave blank to keep existing password'
+       : 'WiFi password (blank if open)';
+   }
+
    function onSsidSelectChange() {
      const sel = document.getElementById('ssid-select');
      const manualRow = document.getElementById('manual-row');
@@ -180,6 +192,7 @@ const char wifi_html[] PROGMEM = R"rawliteral(
        hint.style.display = 'none';
        highlightRow(sel.value);
      }
+     updatePassPlaceholder();
    }
 
    function selectNetworkFromTable(ssid) {
@@ -278,6 +291,7 @@ const char wifi_html[] PROGMEM = R"rawliteral(
        }
 
        if (typeof data.configuredSsid === 'string') configuredSsid = data.configuredSsid;
+       if (typeof data.hasPassword === 'boolean') hasConfiguredPassword = data.hasPassword;
        if (data.mdnsName) mdnsName = data.mdnsName;
        if (typeof data.inApMode === 'boolean') inApMode = data.inApMode;
 

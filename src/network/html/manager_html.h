@@ -142,6 +142,31 @@ const char manager_html[] = R"rawliteral(
    </fieldset>
 
    <fieldset>
+    <legend>Gadget Controls</legend>
+    <div class="form-row">
+     <span class="form-label">Configuration Wizard</span>
+     <a href="/wizard" class="nav-btn">Wizard</a>
+    </div>
+    <div class="form-row">
+     <span class="form-label">WiFi Setup</span>
+     <a href="/wifi" class="nav-btn">Setup</a>
+    </div>
+    <div class="form-row">
+     <span class="form-label">Emoncms Setup</span>
+     <a href="/emoncms" class="nav-btn">Setup</a>
+    </div>
+    <div class="form-row">
+     <span class="form-label">Restart Device</span>
+     <form method="POST" action="/reboot"><input type="submit" value="Restart"></form>
+    </div>
+    %OPTIONS_SECTION%
+    <div class="form-row">
+     <span id="reset_notice" class="form-label">Factory Reset (requires confirmation)</span>
+     <form method="POST" action="/reset"><input type="submit" value="Reset" onclick="return confirm('WARNING: Pressing OK will immediately reset to defaults and restart')"></form>
+    </div>
+   </fieldset>
+
+   <fieldset>
     <legend>Filesystem (%FS_USED_BYTES% / %FS_TOTAL_BYTES%)</legend>
     <div style="max-height: 120px; overflow-y: auto; background: #fafafa; border: 1px solid #eee; padding: 4px; border-radius: 3px;">
       %LISTEN_FILES%
@@ -161,27 +186,6 @@ const char manager_html[] = R"rawliteral(
     <div class="form-row"><span class="form-label">Edit</span><form method="GET" action="/edit">%EDIT_FILES% <input type="submit" value="Edit"></form></div>
     <div class="form-row"><span class="form-label">Delete</span><form method="GET" action="/delete">%DELETE_FILES% <input type="submit" value="Delete" onclick="return confirmFileDelete()"></form></div>
     <div class="form-row"><span class="form-label">Download</span><form method="GET" action="/download">%DOWNLOAD_FILES% <input type="submit" value="Get"></form></div>
-   </fieldset>
-
-   <fieldset>
-    <legend>Gadget Controls</legend>
-    <div class="form-row">
-     <span class="form-label">WiFi Setup</span>
-     <a href="/wifi" class="nav-btn">Setup</a>
-    </div>
-    <div class="form-row">
-     <span class="form-label">Emoncms Setup</span>
-     <a href="/emoncms" class="nav-btn">Setup</a>
-    </div>
-    <div class="form-row">
-     <span class="form-label">Restart Device</span>
-     <form method="POST" action="/reboot"><input type="submit" value="Restart"></form>
-    </div>
-    %OPTIONS_SECTION%
-    <div class="form-row">
-     <span id="reset_notice" class="form-label">Factory Reset (requires confirmation)</span>
-     <form method="POST" action="/reset"><input type="submit" value="Reset" onclick="return confirm('WARNING: Pressing OK will immediately reset to defaults and restart')"></form>
-    </div>
    </fieldset>
    <div id="last-upd">Firmware %VERSION% &copy; 2026 Peter Walton</div>
   </div>

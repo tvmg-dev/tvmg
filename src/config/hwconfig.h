@@ -66,11 +66,14 @@ inline constexpr  char k_rebootCounter[] = "rebootCount";
 inline constexpr  char k_rebootType[] = "rebootType";
 inline constexpr  char k_watchdogCause[] = "wdogReason";
 inline constexpr  char k_noNetworkCounter[] = "noNetwork";
+inline constexpr  char k_setupPending[] = "setupPending";
 
 // hardware-state helpers
 
 extern bool    isFactoryReset();
 extern void    setFactoryReset();
+extern bool    isSetupPending();
+extern void    setSetupPending( bool pending );
 
 extern String  getESPRebootReason( esp_reset_reason_t code );
 extern String  getAppRebootReason( RebootType code );

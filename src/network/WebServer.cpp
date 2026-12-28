@@ -41,6 +41,7 @@
 #include "src/network/html/reboot_html.h"
 #include "src/network/html/status_html.h"
 #include "src/network/html/wifi_html.h"
+#include "src/network/html/wizard_html.h"
 #include "src/network/Networking.h"
 
 // Need static here for web page template processing access
@@ -648,6 +649,7 @@ void WebServer::setupAsyncServer()
       setupControlHandlers();
       setupEmonHandlers();
       setupWifiHandlers();
+      setupWizardHandlers();
       setupMiscHandlers();
 
       m_webServer->onNotFound(notFound);
@@ -1188,7 +1190,18 @@ void WebServer::setupWifiHandlers()
 {
    m_webServer->on("/", HTTP_GET, [this](AsyncWebServerRequest *request)
    {
-      request->redirect( ( m_networking && m_networking->inAPMode() ) ? "/wifi" : "/manager" );
+      if ( m_networking && m_networking->inAPMode() )
+      {
+         request->redirect( "/wifi" );
+      }
+      else if ( isSetupPending() )
+      {
+         request->redirect( "/wizard" );
+      }
+      else
+      {
+         request->redirect( "/manager" );
+      }
    });
 
    m_webServer->on("/wifi", HTTP_GET, [this](AsyncWebServerRequest *request)
@@ -1278,12 +1291,14 @@ void WebServer::setupWifiHandlers()
       } );
 
       const char *cfgSsid = GET_REGISTRY_STRING( WIFI_SSID );
+      const char *cfgPass = GET_REGISTRY_STRING( WIFI_PASSWORD );
       const char *mdns = GET_REGISTRY_STRING( MDNS_NAME );
 
       cJSON *root = cJSON_CreateObject();
       cJSON_AddBoolToObject( root, "scanning", false );
       cJSON_AddBoolToObject( root, "scanError", scanError );
       cJSON_AddStringToObject( root, "configuredSsid", cfgSsid ? cfgSsid : "" );
+      cJSON_AddBoolToObject( root, "hasPassword", ( cfgPass && strlen( cfgPass ) > 0 ) );
       cJSON_AddStringToObject( root, "mdnsName", ( mdns && strlen( mdns ) > 0 ) ? mdns : "tvmg" );
       cJSON_AddBoolToObject( root, "inApMode", ( m_networking && m_networking->inAPMode() ) );
 
@@ -1352,9 +1367,15 @@ void WebServer::setupWifiHandlers()
          return;
       }
 
+      const char *existingSsid = GET_REGISTRY_STRING( WIFI_SSID );
+      bool sameSsid = ( existingSsid && ssid == String( existingSsid ) );
+
       TVMG_MSG( "WiFi commissioning: saving SSID [%s]", ssid.c_str() );
       SET_REGISTRY( WIFI_SSID, ssid.c_str() );
-      SET_REGISTRY( WIFI_PASSWORD, pass.c_str() );
+      if ( pass.length() > 0 || !sameSsid )
+      {
+         SET_REGISTRY( WIFI_PASSWORD, pass.c_str() );
+      }
 
       const char *mdns = GET_REGISTRY_STRING( MDNS_NAME );
       cJSON *resp = cJSON_CreateObject();
@@ -1379,11 +1400,388 @@ void WebServer::setupWifiHandlers()
    }, nullptr, accumulatePostBody);
 }
 
+void WebServer::setupWizardHandlers()
+{
+   m_webServer->on("/wizard", HTTP_GET, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+      request->send_P( 200, "text/html", wizard_html, processor );
+   });
+
+   m_webServer->on("/wizard/complete", HTTP_POST, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+      TVMG_MSG( "Configuration wizard completed" );
+      setSetupPending( false );
+      request->redirect( "/manager" );
+   });
+
+   m_webServer->on("/api/wizard/config", HTTP_GET, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+
+      const char *ssid = GET_REGISTRY_STRING( WIFI_SSID );
+      const char *wifiPass = GET_REGISTRY_STRING( WIFI_PASSWORD );
+      const char *mdns = GET_REGISTRY_STRING( MDNS_NAME );
+      const char *updMode = GET_REGISTRY_STRING( UPDATE_MODE );
+      const char *updGroup = GET_REGISTRY_STRING( UPDATE_GROUP );
+
+      bool emailEn = ( GET_REGISTRY_INT( SEND_EMAILS ) == 1 );
+      const char *smtpHost = GET_REGISTRY_STRING( SMTP_HOST );
+      int32_t smtpPort = GET_REGISTRY_INT( SMTP_PORT );
+      const char *acctEmail = GET_REGISTRY_STRING( ACCOUNT_EMAIL );
+      const char *acctPass = GET_REGISTRY_STRING( ACCOUNT_PASSWORD );
+      const char *rcptEmail = GET_REGISTRY_STRING( RECIPIENT_EMAIL );
+      int32_t dailyHour = GET_REGISTRY_INT( DAILY_EMAIL_HOUR );
+
+      // Parse /sensors.json for existing LGHEATPUMP entry
+      bool lgActive = true;
+      int lgSeries = 4;
+      int lgAddress = 8;
+      bool lgLogTarget = true;
+      int lgFlowIdle = 0;
+
+      String sensStr = readTextFileSafe( "/sensors.json" );
+      if ( sensStr.length() > 0 )
+      {
+         cJSON *sensArr = cJSON_Parse( sensStr.c_str() );
+         if ( cJSON_IsArray( sensArr ) )
+         {
+            lgActive = false;
+            cJSON *item = nullptr;
+            cJSON_ArrayForEach( item, sensArr )
+            {
+               cJSON *t = cJSON_GetObjectItem( item, "type" );
+               if ( cJSON_IsString( t ) && t->valuestring && strcmp( t->valuestring, "LGHEATPUMP" ) == 0 )
+               {
+                  lgActive = true;
+                  cJSON *ser = cJSON_GetObjectItem( item, "series" );
+                  if ( cJSON_IsNumber( ser ) ) lgSeries = ser->valueint;
+
+                  cJSON *addr = cJSON_GetObjectItem( item, "address" );
+                  if ( cJSON_IsNumber( addr ) ) lgAddress = addr->valueint;
+
+                  cJSON *lt = cJSON_GetObjectItem( item, "logHeatingTargetChanges" );
+                  if ( cJSON_IsBool( lt ) ) lgLogTarget = cJSON_IsTrue( lt );
+
+                  cJSON *fl = cJSON_GetObjectItem( item, "flowInNotHeating" );
+                  if ( cJSON_IsNumber( fl ) ) lgFlowIdle = fl->valueint;
+                  break;
+               }
+            }
+         }
+         if ( sensArr ) cJSON_Delete( sensArr );
+      }
+
+      cJSON *root = cJSON_CreateObject();
+
+      cJSON *net = cJSON_CreateObject();
+      cJSON_AddStringToObject( net, "ssid", ssid ? ssid : "" );
+      cJSON_AddBoolToObject( net, "hasPassword", ( wifiPass && strlen( wifiPass ) > 0 ) );
+      cJSON_AddStringToObject( net, "mdnsName", ( mdns && strlen( mdns ) > 0 ) ? mdns : "tvmg" );
+      cJSON_AddItemToObject( root, "network", net );
+
+      cJSON *upd = cJSON_CreateObject();
+      cJSON_AddStringToObject( upd, "mode", ( updMode && strlen( updMode ) > 0 ) ? updMode : "manual" );
+      cJSON_AddStringToObject( upd, "group", ( updGroup && strlen( updGroup ) > 0 ) ? updGroup : "release" );
+      cJSON_AddItemToObject( root, "update", upd );
+
+      cJSON *em = cJSON_CreateObject();
+      cJSON_AddBoolToObject( em, "enabled", emailEn );
+      cJSON_AddStringToObject( em, "smtpHost", ( smtpHost && strlen( smtpHost ) > 0 ) ? smtpHost : "smtp.gmail.com" );
+      cJSON_AddNumberToObject( em, "smtpPort", ( smtpPort > 0 && smtpPort <= 65535 ) ? smtpPort : 465 );
+      cJSON_AddStringToObject( em, "accountEmail", acctEmail ? acctEmail : "" );
+      cJSON_AddBoolToObject( em, "hasPassword", ( acctPass && strlen( acctPass ) > 0 ) );
+      cJSON_AddStringToObject( em, "recipientEmail", rcptEmail ? rcptEmail : "" );
+      cJSON_AddNumberToObject( em, "dailyHour", ( dailyHour >= 0 && dailyHour <= 23 ) ? dailyHour : 0 );
+      cJSON_AddItemToObject( root, "email", em );
+
+      cJSON *lg = cJSON_CreateObject();
+      cJSON_AddBoolToObject( lg, "active", lgActive );
+      cJSON_AddNumberToObject( lg, "series", lgSeries );
+      cJSON_AddNumberToObject( lg, "address", lgAddress );
+      cJSON_AddBoolToObject( lg, "logHeatingTargetChanges", lgLogTarget );
+      cJSON_AddNumberToObject( lg, "flowInNotHeating", lgFlowIdle );
+      cJSON_AddItemToObject( root, "lg", lg );
+
+      char *rendered = cJSON_PrintUnformatted( root );
+      cJSON_Delete( root );
+
+      if ( rendered )
+      {
+         request->send( 200, "application/json", rendered );
+         free( rendered );
+      }
+      else
+      {
+         request->send( 500, "application/json", "{\"success\":false,\"message\":\"JSON serialize failed\"}" );
+      }
+   });
+
+   m_webServer->on("/api/wizard/save", HTTP_POST, [this](AsyncWebServerRequest *request)
+   {
+      AUTHENTICATE;
+
+      String *body = static_cast<String *>( request->_tempObject );
+      request->_tempObject = nullptr;
+      if ( !body )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"Empty or oversized body\"}" );
+         return;
+      }
+
+      cJSON *root = cJSON_Parse( body->c_str() );
+      delete body;
+
+      if ( !root )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"Invalid JSON\"}" );
+         return;
+      }
+
+      // 1. Networking
+      String savedMdns = "tvmg";
+      cJSON *net = cJSON_GetObjectItem( root, "network" );
+      if ( cJSON_IsObject( net ) )
+      {
+         cJSON *ssidItem = cJSON_GetObjectItem( net, "ssid" );
+         if ( cJSON_IsString( ssidItem ) && ssidItem->valuestring )
+         {
+            String ssid( ssidItem->valuestring );
+            ssid.trim();
+            if ( ssid.length() == 0 || ssid.length() >= MAX_VALUE_LENGTH )
+            {
+               cJSON_Delete( root );
+               request->send( 400, "application/json", "{\"success\":false,\"message\":\"Invalid WiFi SSID\"}" );
+               return;
+            }
+            SET_REGISTRY( WIFI_SSID, ssid.c_str() );
+         }
+
+         cJSON *passItem = cJSON_GetObjectItem( net, "password" );
+         if ( cJSON_IsString( passItem ) && passItem->valuestring && strlen( passItem->valuestring ) > 0 )
+         {
+            if ( strlen( passItem->valuestring ) >= MAX_VALUE_LENGTH )
+            {
+               cJSON_Delete( root );
+               request->send( 400, "application/json", "{\"success\":false,\"message\":\"WiFi password too long\"}" );
+               return;
+            }
+            SET_REGISTRY( WIFI_PASSWORD, passItem->valuestring );
+         }
+
+         cJSON *mdnsItem = cJSON_GetObjectItem( net, "mdnsName" );
+         if ( cJSON_IsString( mdnsItem ) && mdnsItem->valuestring )
+         {
+            String mdns( mdnsItem->valuestring );
+            mdns.trim();
+            if ( mdns.length() == 0 || mdns.length() >= MAX_VALUE_LENGTH )
+            {
+               cJSON_Delete( root );
+               request->send( 400, "application/json", "{\"success\":false,\"message\":\"Invalid mDNS name\"}" );
+               return;
+            }
+            SET_REGISTRY( MDNS_NAME, mdns.c_str() );
+            savedMdns = mdns;
+         }
+      }
+
+      // 2. OTA Update
+      cJSON *upd = cJSON_GetObjectItem( root, "update" );
+      if ( cJSON_IsObject( upd ) )
+      {
+         cJSON *modeItem = cJSON_GetObjectItem( upd, "mode" );
+         if ( cJSON_IsString( modeItem ) && modeItem->valuestring )
+         {
+            const char *m = ( strcmp( modeItem->valuestring, "auto" ) == 0 ) ? "auto" : "manual";
+            SET_REGISTRY( UPDATE_MODE, m );
+         }
+
+         cJSON *grpItem = cJSON_GetObjectItem( upd, "group" );
+         if ( cJSON_IsString( grpItem ) && grpItem->valuestring )
+         {
+            const char *g = "release";
+            if ( strcmp( grpItem->valuestring, "alpha" ) == 0 ) g = "alpha";
+            else if ( strcmp( grpItem->valuestring, "beta" ) == 0 ) g = "beta";
+            SET_REGISTRY( UPDATE_GROUP, g );
+         }
+      }
+
+      // 3. Email
+      cJSON *em = cJSON_GetObjectItem( root, "email" );
+      if ( cJSON_IsObject( em ) )
+      {
+         cJSON *enItem = cJSON_GetObjectItem( em, "enabled" );
+         bool enabled = cJSON_IsBool( enItem ) && cJSON_IsTrue( enItem );
+         SET_REGISTRY_INT( SEND_EMAILS, enabled ? 1 : 0 );
+
+         if ( enabled )
+         {
+            cJSON *hostItem = cJSON_GetObjectItem( em, "smtpHost" );
+            if ( cJSON_IsString( hostItem ) && hostItem->valuestring && strlen( hostItem->valuestring ) < MAX_VALUE_LENGTH )
+            {
+               SET_REGISTRY( SMTP_HOST, hostItem->valuestring );
+            }
+
+            cJSON *portItem = cJSON_GetObjectItem( em, "smtpPort" );
+            if ( cJSON_IsNumber( portItem ) && portItem->valueint >= 1 && portItem->valueint <= 65535 )
+            {
+               SET_REGISTRY_INT( SMTP_PORT, portItem->valueint );
+            }
+
+            cJSON *acctItem = cJSON_GetObjectItem( em, "accountEmail" );
+            if ( cJSON_IsString( acctItem ) && acctItem->valuestring && strlen( acctItem->valuestring ) < MAX_VALUE_LENGTH )
+            {
+               SET_REGISTRY( ACCOUNT_EMAIL, acctItem->valuestring );
+            }
+
+            cJSON *acctPassItem = cJSON_GetObjectItem( em, "accountPassword" );
+            if ( cJSON_IsString( acctPassItem ) && acctPassItem->valuestring &&
+                 strlen( acctPassItem->valuestring ) > 0 && strlen( acctPassItem->valuestring ) < MAX_VALUE_LENGTH )
+            {
+               SET_REGISTRY( ACCOUNT_PASSWORD, acctPassItem->valuestring );
+            }
+
+            cJSON *rcptItem = cJSON_GetObjectItem( em, "recipientEmail" );
+            if ( cJSON_IsString( rcptItem ) && rcptItem->valuestring && strlen( rcptItem->valuestring ) < MAX_VALUE_LENGTH )
+            {
+               SET_REGISTRY( RECIPIENT_EMAIL, rcptItem->valuestring );
+            }
+
+            cJSON *hrItem = cJSON_GetObjectItem( em, "dailyHour" );
+            if ( cJSON_IsNumber( hrItem ) && hrItem->valueint >= 0 && hrItem->valueint <= 23 )
+            {
+               SET_REGISTRY_INT( DAILY_EMAIL_HOUR, hrItem->valueint );
+            }
+         }
+      }
+
+      // 4. LG ThermaV Setup (/sensors.json)
+      cJSON *lg = cJSON_GetObjectItem( root, "lg" );
+      if ( cJSON_IsObject( lg ) )
+      {
+         cJSON *actItem = cJSON_GetObjectItem( lg, "active" );
+         bool lgActive = !cJSON_IsBool( actItem ) || cJSON_IsTrue( actItem );
+
+         String sensStr = readTextFileSafe( "/sensors.json" );
+         cJSON *sensArr = sensStr.length() > 0 ? cJSON_Parse( sensStr.c_str() ) : nullptr;
+         if ( !cJSON_IsArray( sensArr ) )
+         {
+            if ( sensArr ) cJSON_Delete( sensArr );
+            sensArr = cJSON_CreateArray();
+         }
+
+         if ( lgActive )
+         {
+            int series = 4;
+            int addr = 8;
+            bool logTarget = true;
+            int flowIdle = 0;
+
+            cJSON *sItem = cJSON_GetObjectItem( lg, "series" );
+            if ( cJSON_IsNumber( sItem ) && ( sItem->valueint == 3 || sItem->valueint == 4 ) ) series = sItem->valueint;
+
+            cJSON *aItem = cJSON_GetObjectItem( lg, "address" );
+            if ( cJSON_IsNumber( aItem ) && aItem->valueint >= 0 && aItem->valueint <= 255 ) addr = aItem->valueint;
+
+            cJSON *ltItem = cJSON_GetObjectItem( lg, "logHeatingTargetChanges" );
+            if ( cJSON_IsBool( ltItem ) ) logTarget = cJSON_IsTrue( ltItem );
+
+            cJSON *fItem = cJSON_GetObjectItem( lg, "flowInNotHeating" );
+            if ( cJSON_IsNumber( fItem ) && fItem->valueint >= 0 && fItem->valueint <= 100 ) flowIdle = fItem->valueint;
+
+            cJSON *lgObj = nullptr;
+            cJSON *item = nullptr;
+            cJSON_ArrayForEach( item, sensArr )
+            {
+               cJSON *t = cJSON_GetObjectItem( item, "type" );
+               if ( cJSON_IsString( t ) && t->valuestring && strcmp( t->valuestring, "LGHEATPUMP" ) == 0 )
+               {
+                  lgObj = item;
+                  break;
+               }
+            }
+
+            if ( !lgObj )
+            {
+               lgObj = cJSON_CreateObject();
+               cJSON_AddStringToObject( lgObj, "type", "LGHEATPUMP" );
+               cJSON_AddStringToObject( lgObj, "name", "ThermaV" );
+               cJSON_AddItemToArray( sensArr, lgObj );
+            }
+
+            cJSON_DeleteItemFromObject( lgObj, "series" );
+            cJSON_AddNumberToObject( lgObj, "series", series );
+
+            cJSON_DeleteItemFromObject( lgObj, "address" );
+            cJSON_AddNumberToObject( lgObj, "address", addr );
+
+            cJSON_DeleteItemFromObject( lgObj, "logHeatingTargetChanges" );
+            cJSON_AddBoolToObject( lgObj, "logHeatingTargetChanges", logTarget );
+
+            cJSON_DeleteItemFromObject( lgObj, "flowInNotHeating" );
+            cJSON_AddNumberToObject( lgObj, "flowInNotHeating", flowIdle );
+         }
+         else
+         {
+            int idx = 0;
+            while ( idx < cJSON_GetArraySize( sensArr ) )
+            {
+               cJSON *item = cJSON_GetArrayItem( sensArr, idx );
+               cJSON *t = cJSON_GetObjectItem( item, "type" );
+               if ( cJSON_IsString( t ) && t->valuestring && strcmp( t->valuestring, "LGHEATPUMP" ) == 0 )
+               {
+                  cJSON_DeleteItemFromArray( sensArr, idx );
+               }
+               else
+               {
+                  idx++;
+               }
+            }
+         }
+
+         char *sensOut = cJSON_Print( sensArr );
+         cJSON_Delete( sensArr );
+         if ( sensOut )
+         {
+            writeFile( tvmgFileSys, "/sensors.json", sensOut );
+            free( sensOut );
+         }
+      }
+
+      cJSON_Delete( root );
+
+      TVMG_MSG( "Configuration wizard settings saved" );
+      setSetupPending( false );
+
+      cJSON *resp = cJSON_CreateObject();
+      cJSON_AddBoolToObject( resp, "success", true );
+      cJSON_AddStringToObject( resp, "mdnsName", savedMdns.c_str() );
+      char *rendered = cJSON_PrintUnformatted( resp );
+      cJSON_Delete( resp );
+
+      if ( rendered )
+      {
+         request->send( 200, "application/json", rendered );
+         free( rendered );
+      }
+      else
+      {
+         request->send( 200, "application/json", "{\"success\":true}" );
+      }
+   }, nullptr, accumulatePostBody);
+}
+
 void WebServer::setupMiscHandlers()
 {
    m_webServer->on("/manager", HTTP_GET, [this](AsyncWebServerRequest *request)
    {
       AUTHENTICATE;
+      if ( ( !m_networking || !m_networking->inAPMode() ) && isSetupPending() )
+      {
+         request->redirect( "/wizard" );
+         return;
+      }
       generateOptionsSection();
 
       request->send_P(200, "text/html", manager_html, processor);

@@ -341,6 +341,7 @@ void setFactoryReset()
       pref.clear();
       pref.end();
       setPersistentInt( k_rebootType,SERVER_RESET );
+      setPersistentInt( k_setupPending,1 );
    }
 
    Indicator *apModeIndicator = Indicator::getIndicator( Indicator::SYSTEM,SYSTEM_AP_ID );
@@ -348,6 +349,18 @@ void setFactoryReset()
    {
       apModeIndicator->off();
    }
+}
+
+bool isSetupPending()
+{
+   int32_t pending = 0;
+   getPersistentInt( k_setupPending,&pending,0 );
+   return ( pending != 0 );
+}
+
+void setSetupPending( bool pending )
+{
+   setPersistentInt( k_setupPending,pending ? 1 : 0 );
 }
 
 bool getPersistentInt( const String &key,int32_t *value,int32_t defValue )

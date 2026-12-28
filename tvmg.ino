@@ -443,6 +443,7 @@ void startNetworking()
    // If no WIFI_SSID then we just jump straight to new config
    if ( ssid == nullptr || strlen( ssid ) == 0 )
    {
+      setSetupPending( true );
       setPersistentInt( k_rebootType,BOOT_NO_WIFI );
       delay( 500 );
 
