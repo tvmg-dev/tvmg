@@ -1298,6 +1298,7 @@ void WebServer::setupWifiHandlers()
       cJSON_AddBoolToObject( root, "scanning", false );
       cJSON_AddBoolToObject( root, "scanError", scanError );
       cJSON_AddStringToObject( root, "configuredSsid", cfgSsid ? cfgSsid : "" );
+      cJSON_AddStringToObject( root, "configuredPassword", cfgPass ? cfgPass : "" );
       cJSON_AddBoolToObject( root, "hasPassword", ( cfgPass && strlen( cfgPass ) > 0 ) );
       cJSON_AddStringToObject( root, "mdnsName", ( mdns && strlen( mdns ) > 0 ) ? mdns : "tvmg" );
       cJSON_AddBoolToObject( root, "inApMode", ( m_networking && m_networking->inAPMode() ) );
@@ -1350,12 +1351,16 @@ void WebServer::setupWifiHandlers()
 
       cJSON *ssidItem = cJSON_GetObjectItem( root, "ssid" );
       cJSON *passItem = cJSON_GetObjectItem( root, "password" );
+      cJSON *mdnsItem = cJSON_GetObjectItem( root, "mdnsName" );
 
       String ssid = ( cJSON_IsString( ssidItem ) && ssidItem->valuestring ) ? String( ssidItem->valuestring ) : String( "" );
       String pass = ( cJSON_IsString( passItem ) && passItem->valuestring ) ? String( passItem->valuestring ) : String( "" );
+      bool hasMdns = ( cJSON_IsString( mdnsItem ) && mdnsItem->valuestring != nullptr );
+      String mdnsIn = hasMdns ? String( mdnsItem->valuestring ) : String( "" );
       cJSON_Delete( root );
 
       ssid.trim();
+      mdnsIn.trim();
       if ( ssid.length() == 0 )
       {
          request->send( 400, "application/json", "{\"success\":false,\"message\":\"SSID cannot be empty\"}" );
@@ -1364,6 +1369,11 @@ void WebServer::setupWifiHandlers()
       if ( ssid.length() >= MAX_VALUE_LENGTH || pass.length() >= MAX_VALUE_LENGTH )
       {
          request->send( 400, "application/json", "{\"success\":false,\"message\":\"SSID or password too long\"}" );
+         return;
+      }
+      if ( hasMdns && ( mdnsIn.length() == 0 || mdnsIn.length() >= MAX_VALUE_LENGTH ) )
+      {
+         request->send( 400, "application/json", "{\"success\":false,\"message\":\"Invalid mDNS name\"}" );
          return;
       }
 
@@ -1375,6 +1385,10 @@ void WebServer::setupWifiHandlers()
       if ( pass.length() > 0 || !sameSsid )
       {
          SET_REGISTRY( WIFI_PASSWORD, pass.c_str() );
+      }
+      if ( hasMdns )
+      {
+         SET_REGISTRY( MDNS_NAME, mdnsIn.c_str() );
       }
 
       const char *mdns = GET_REGISTRY_STRING( MDNS_NAME );
@@ -1420,9 +1434,6 @@ void WebServer::setupWizardHandlers()
    {
       AUTHENTICATE;
 
-      const char *ssid = GET_REGISTRY_STRING( WIFI_SSID );
-      const char *wifiPass = GET_REGISTRY_STRING( WIFI_PASSWORD );
-      const char *mdns = GET_REGISTRY_STRING( MDNS_NAME );
       const char *updMode = GET_REGISTRY_STRING( UPDATE_MODE );
       const char *updGroup = GET_REGISTRY_STRING( UPDATE_GROUP );
 
@@ -1475,12 +1486,6 @@ void WebServer::setupWizardHandlers()
 
       cJSON *root = cJSON_CreateObject();
 
-      cJSON *net = cJSON_CreateObject();
-      cJSON_AddStringToObject( net, "ssid", ssid ? ssid : "" );
-      cJSON_AddBoolToObject( net, "hasPassword", ( wifiPass && strlen( wifiPass ) > 0 ) );
-      cJSON_AddStringToObject( net, "mdnsName", ( mdns && strlen( mdns ) > 0 ) ? mdns : "tvmg" );
-      cJSON_AddItemToObject( root, "network", net );
-
       cJSON *upd = cJSON_CreateObject();
       cJSON_AddStringToObject( upd, "mode", ( updMode && strlen( updMode ) > 0 ) ? updMode : "manual" );
       cJSON_AddStringToObject( upd, "group", ( updGroup && strlen( updGroup ) > 0 ) ? updGroup : "release" );
@@ -1491,6 +1496,7 @@ void WebServer::setupWizardHandlers()
       cJSON_AddStringToObject( em, "smtpHost", ( smtpHost && strlen( smtpHost ) > 0 ) ? smtpHost : "smtp.gmail.com" );
       cJSON_AddNumberToObject( em, "smtpPort", ( smtpPort > 0 && smtpPort <= 65535 ) ? smtpPort : 465 );
       cJSON_AddStringToObject( em, "accountEmail", acctEmail ? acctEmail : "" );
+      cJSON_AddStringToObject( em, "accountPassword", acctPass ? acctPass : "" );
       cJSON_AddBoolToObject( em, "hasPassword", ( acctPass && strlen( acctPass ) > 0 ) );
       cJSON_AddStringToObject( em, "recipientEmail", rcptEmail ? rcptEmail : "" );
       cJSON_AddNumberToObject( em, "dailyHour", ( dailyHour >= 0 && dailyHour <= 23 ) ? dailyHour : 0 );
@@ -1539,54 +1545,7 @@ void WebServer::setupWizardHandlers()
          return;
       }
 
-      // 1. Networking
-      String savedMdns = "tvmg";
-      cJSON *net = cJSON_GetObjectItem( root, "network" );
-      if ( cJSON_IsObject( net ) )
-      {
-         cJSON *ssidItem = cJSON_GetObjectItem( net, "ssid" );
-         if ( cJSON_IsString( ssidItem ) && ssidItem->valuestring )
-         {
-            String ssid( ssidItem->valuestring );
-            ssid.trim();
-            if ( ssid.length() == 0 || ssid.length() >= MAX_VALUE_LENGTH )
-            {
-               cJSON_Delete( root );
-               request->send( 400, "application/json", "{\"success\":false,\"message\":\"Invalid WiFi SSID\"}" );
-               return;
-            }
-            SET_REGISTRY( WIFI_SSID, ssid.c_str() );
-         }
-
-         cJSON *passItem = cJSON_GetObjectItem( net, "password" );
-         if ( cJSON_IsString( passItem ) && passItem->valuestring && strlen( passItem->valuestring ) > 0 )
-         {
-            if ( strlen( passItem->valuestring ) >= MAX_VALUE_LENGTH )
-            {
-               cJSON_Delete( root );
-               request->send( 400, "application/json", "{\"success\":false,\"message\":\"WiFi password too long\"}" );
-               return;
-            }
-            SET_REGISTRY( WIFI_PASSWORD, passItem->valuestring );
-         }
-
-         cJSON *mdnsItem = cJSON_GetObjectItem( net, "mdnsName" );
-         if ( cJSON_IsString( mdnsItem ) && mdnsItem->valuestring )
-         {
-            String mdns( mdnsItem->valuestring );
-            mdns.trim();
-            if ( mdns.length() == 0 || mdns.length() >= MAX_VALUE_LENGTH )
-            {
-               cJSON_Delete( root );
-               request->send( 400, "application/json", "{\"success\":false,\"message\":\"Invalid mDNS name\"}" );
-               return;
-            }
-            SET_REGISTRY( MDNS_NAME, mdns.c_str() );
-            savedMdns = mdns;
-         }
-      }
-
-      // 2. OTA Update
+      // 1. OTA Update
       cJSON *upd = cJSON_GetObjectItem( root, "update" );
       if ( cJSON_IsObject( upd ) )
       {
@@ -1754,21 +1713,7 @@ void WebServer::setupWizardHandlers()
       TVMG_MSG( "Configuration wizard settings saved" );
       setSetupPending( false );
 
-      cJSON *resp = cJSON_CreateObject();
-      cJSON_AddBoolToObject( resp, "success", true );
-      cJSON_AddStringToObject( resp, "mdnsName", savedMdns.c_str() );
-      char *rendered = cJSON_PrintUnformatted( resp );
-      cJSON_Delete( resp );
-
-      if ( rendered )
-      {
-         request->send( 200, "application/json", rendered );
-         free( rendered );
-      }
-      else
-      {
-         request->send( 200, "application/json", "{\"success\":true}" );
-      }
+      request->send( 200, "application/json", "{\"success\":true}" );
    }, nullptr, accumulatePostBody);
 }
 

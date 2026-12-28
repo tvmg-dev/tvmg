@@ -107,6 +107,13 @@ const char wifi_html[] PROGMEM = R"rawliteral(
       </div>
      </div>
      <div class="form-row">
+      <span class="form-label">mDNS Name</span>
+      <div class="ctrl-group">
+       <input type="text" id="mdns-name" maxlength="63" spellcheck="false" autocomplete="off" placeholder="tvmg">
+       <span class="muted">.local</span>
+      </div>
+     </div>
+     <div class="form-row">
       <span id="form-err" class="err-msg"></span>
       <button type="button" id="save-btn" class="primary-btn" onclick="saveWifi()">Save &amp; Reboot</button>
      </div>
@@ -131,6 +138,7 @@ const char wifi_html[] PROGMEM = R"rawliteral(
    let hasInitializedSelection = false;
    let lastNetworks = [];
    let configuredSsid = "";
+   let configuredPassword = "";
    let hasConfiguredPassword = false;
    let mdnsName = "tvmg";
    let inApMode = true;
@@ -175,9 +183,15 @@ const char wifi_html[] PROGMEM = R"rawliteral(
        ? document.getElementById('ssid-manual').value.trim()
        : sel.value;
      const passInp = document.getElementById('wifi-pass');
-     passInp.placeholder = (hasConfiguredPassword && configuredSsid && currentSsid === configuredSsid)
+     const isSameSsid = (hasConfiguredPassword && configuredSsid && currentSsid === configuredSsid);
+     passInp.placeholder = isSameSsid
        ? 'Leave blank to keep existing password'
        : 'WiFi password (blank if open)';
+     if (isSameSsid && passInp.value === '' && configuredPassword) {
+       passInp.value = configuredPassword;
+     } else if (!isSameSsid && configuredPassword && passInp.value === configuredPassword) {
+       passInp.value = '';
+     }
    }
 
    function onSsidSelectChange() {
@@ -291,8 +305,14 @@ const char wifi_html[] PROGMEM = R"rawliteral(
        }
 
        if (typeof data.configuredSsid === 'string') configuredSsid = data.configuredSsid;
+       if (typeof data.configuredPassword === 'string') configuredPassword = data.configuredPassword;
        if (typeof data.hasPassword === 'boolean') hasConfiguredPassword = data.hasPassword;
-       if (data.mdnsName) mdnsName = data.mdnsName;
+       if (data.mdnsName) {
+         mdnsName = data.mdnsName;
+         if (!hasInitializedSelection) {
+           document.getElementById('mdns-name').value = mdnsName;
+         }
+       }
        if (typeof data.inApMode === 'boolean') inApMode = data.inApMode;
 
        const count = (data.networks || []).length;
@@ -336,9 +356,14 @@ const char wifi_html[] PROGMEM = R"rawliteral(
        ? document.getElementById('ssid-manual').value.trim()
        : selVal;
      const password = document.getElementById('wifi-pass').value;
+     const mdns = document.getElementById('mdns-name').value.trim();
 
      if (!ssid) {
        errEl.textContent = 'Please select or enter a WiFi SSID.';
+       return;
+     }
+     if (!mdns) {
+       errEl.textContent = 'Please enter an mDNS name.';
        return;
      }
 
@@ -349,7 +374,7 @@ const char wifi_html[] PROGMEM = R"rawliteral(
        const resp = await fetch('/api/wifi/save', {
          method: 'POST',
          headers: { 'Content-Type': 'application/json' },
-         body: JSON.stringify({ ssid: ssid, password: password })
+         body: JSON.stringify({ ssid: ssid, password: password, mdnsName: mdns })
        });
        const data = await resp.json();
        if (!resp.ok || !data.success) {
@@ -359,10 +384,14 @@ const char wifi_html[] PROGMEM = R"rawliteral(
          return;
        }
 
-       const host = (data.mdnsName || mdnsName || 'tvmg');
-       const targetUrl = data.inApMode
-         ? ('http://' + host + '.local/manager')
-         : '/manager';
+       const host = (data.mdnsName || mdns || mdnsName || 'tvmg');
+       let targetUrl = '/manager';
+       if (data.inApMode) {
+         targetUrl = 'http://' + host + '.local/manager';
+       } else if (window.location.hostname.endsWith('.local') &&
+                  window.location.hostname.toLowerCase() !== (host + '.local').toLowerCase()) {
+         targetUrl = 'http://' + host + '.local/manager';
+       }
 
        document.getElementById('target-ssid').textContent = ssid;
        const link = document.getElementById('manager-link');

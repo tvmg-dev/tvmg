@@ -33,11 +33,6 @@ const char wizard_html[] PROGMEM = R"rawliteral(
    }
    .muted { color: #777; font-size: 11px; }
    .err-msg { color: #d32f2f; font-size: 11px; font-weight: 600; }
-   details.adv-box { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e5e7eb; }
-   details.adv-box summary {
-     cursor: pointer; font-size: 11px; font-weight: 600; color: #666;
-     user-select: none; padding: 2px 0;
-   }
    .sub-section { margin-top: 4px; padding-left: 10px; border-left: 2px solid #e5e7eb; }
    .actions-bar {
      display: flex; justify-content: space-between; align-items: center;
@@ -72,32 +67,7 @@ const char wizard_html[] PROGMEM = R"rawliteral(
    <h2>Configuration Wizard</h2>
 
    <div id="wizard-ui">
-    <!-- 1. Networking -->
-    <fieldset>
-     <legend>Networking</legend>
-     <div class="form-row">
-      <span class="form-label">WiFi SSID</span>
-      <div class="ctrl-group">
-       <input type="text" id="wifi-ssid" maxlength="79" spellcheck="false" autocomplete="off" placeholder="WiFi network name">
-      </div>
-     </div>
-     <div class="form-row">
-      <span class="form-label">WiFi Password</span>
-      <div class="ctrl-group">
-       <input type="password" id="wifi-pass" maxlength="79" spellcheck="false" autocomplete="new-password" placeholder="WiFi password">
-       <button type="button" onclick="toggleVis('wifi-pass', this)">Show</button>
-      </div>
-     </div>
-     <div class="form-row">
-      <span class="form-label">mDNS Name</span>
-      <div class="ctrl-group">
-       <input type="text" id="mdns-name" maxlength="63" spellcheck="false" autocomplete="off" placeholder="tvmg">
-       <span class="muted">.local</span>
-      </div>
-     </div>
-    </fieldset>
-
-    <!-- 2. OTA Update -->
+    <!-- 1. OTA Update -->
     <fieldset>
      <legend>OTA Update</legend>
      <div class="form-row">
@@ -109,19 +79,16 @@ const char wizard_html[] PROGMEM = R"rawliteral(
        </select>
       </div>
      </div>
-     <details class="adv-box">
-      <summary>Advanced OTA Settings</summary>
-      <div class="form-row" style="border:none;">
-       <span class="form-label">OTA Group</span>
-       <div class="ctrl-group">
-        <select id="ota-group" onchange="onOtaGroupChange()">
-         <option value="release">Release (default)</option>
-         <option value="beta">Beta</option>
-         <option value="alpha">Alpha</option>
-        </select>
-       </div>
+     <div class="form-row">
+      <span class="form-label">OTA Group</span>
+      <div class="ctrl-group">
+       <select id="ota-group" onchange="onOtaGroupChange()">
+        <option value="release">Release (default)</option>
+        <option value="beta">Beta</option>
+        <option value="alpha">Alpha</option>
+       </select>
       </div>
-     </details>
+     </div>
     </fieldset>
 
     <!-- 3. Email -->
@@ -228,7 +195,8 @@ const char wizard_html[] PROGMEM = R"rawliteral(
     <div class="actions-bar">
      <span id="form-err" class="err-msg"></span>
      <div style="display:flex; gap:8px; align-items:center;">
-      <button type="button" id="save-btn" class="primary-btn" onclick="saveAndPromptRestart()">Save &amp; Return to Manager</button>
+      <button type="button" id="cancel-btn" onclick="cancelWizard()">Cancel</button>
+      <button type="button" id="save-btn" class="primary-btn" onclick="saveAndPromptRestart()">Save</button>
      </div>
     </div>
    </div>
@@ -261,7 +229,6 @@ const char wizard_html[] PROGMEM = R"rawliteral(
   <script>
    let prevOtaMode = 'manual';
    let prevOtaGroup = 'release';
-   let savedMdnsName = 'tvmg';
 
    function populateHours() {
      const sel = document.getElementById('daily-hour');
@@ -333,15 +300,6 @@ const char wizard_html[] PROGMEM = R"rawliteral(
        const resp = await fetch('/api/wizard/config');
        const d = await resp.json();
 
-       if (d.network) {
-         document.getElementById('wifi-ssid').value = d.network.ssid || '';
-         document.getElementById('wifi-pass').placeholder = d.network.hasPassword
-           ? 'Leave blank to keep existing password'
-           : 'WiFi password (blank if open)';
-         document.getElementById('mdns-name').value = d.network.mdnsName || 'tvmg';
-         savedMdnsName = d.network.mdnsName || 'tvmg';
-       }
-
        if (d.update) {
          const mode = (d.update.mode === 'auto') ? 'auto' : 'manual';
          const grp = (d.update.group === 'alpha' || d.update.group === 'beta') ? d.update.group : 'release';
@@ -356,6 +314,7 @@ const char wizard_html[] PROGMEM = R"rawliteral(
          document.getElementById('smtp-host').value = d.email.smtpHost || 'smtp.gmail.com';
          document.getElementById('smtp-port').value = d.email.smtpPort || 465;
          document.getElementById('acct-email').value = d.email.accountEmail || '';
+         document.getElementById('acct-pass').value = d.email.accountPassword || '';
          document.getElementById('acct-pass').placeholder = d.email.hasPassword
            ? 'Leave blank to keep existing password'
            : 'App password';
@@ -385,11 +344,6 @@ const char wizard_html[] PROGMEM = R"rawliteral(
      const saveBtn = document.getElementById('save-btn');
      errEl.textContent = '';
 
-     const ssid = document.getElementById('wifi-ssid').value.trim();
-     const mdns = document.getElementById('mdns-name').value.trim();
-     if (!ssid) { errEl.textContent = 'WiFi SSID cannot be empty.'; return; }
-     if (!mdns) { errEl.textContent = 'mDNS name cannot be empty.'; return; }
-
      const emailEnabled = document.getElementById('email-enabled').value === 'yes';
      const smtpPort = parseInt(document.getElementById('smtp-port').value, 10);
      if (emailEnabled && (isNaN(smtpPort) || smtpPort < 1 || smtpPort > 65535)) {
@@ -410,11 +364,6 @@ const char wizard_html[] PROGMEM = R"rawliteral(
      }
 
      const payload = {
-       network: {
-         ssid: ssid,
-         password: document.getElementById('wifi-pass').value,
-         mdnsName: mdns
-       },
        update: {
          mode: document.getElementById('ota-mode').value,
          group: document.getElementById('ota-group').value
@@ -450,19 +399,25 @@ const char wizard_html[] PROGMEM = R"rawliteral(
        if (!resp.ok || !res.success) {
          errEl.textContent = res.message || 'Failed to save configuration.';
          saveBtn.disabled = false;
-         saveBtn.textContent = 'Save & Return to Manager';
+         saveBtn.textContent = 'Save';
          return;
        }
 
-       savedMdnsName = res.mdnsName || mdns;
        saveBtn.disabled = false;
-       saveBtn.textContent = 'Save & Return to Manager';
+       saveBtn.textContent = 'Save';
        document.getElementById('restart-modal').style.display = 'flex';
      } catch (e) {
        errEl.textContent = 'Communication error while saving.';
        saveBtn.disabled = false;
-       saveBtn.textContent = 'Save & Return to Manager';
+       saveBtn.textContent = 'Save';
      }
+   }
+
+   async function cancelWizard() {
+     try {
+       await fetch('/wizard/complete', { method: 'POST' });
+     } catch (e) {}
+     window.location.href = '/manager';
    }
 
    function goManagerWithoutReboot() {
@@ -485,15 +440,7 @@ const char wizard_html[] PROGMEM = R"rawliteral(
      document.getElementById('wizard-ui').style.display = 'none';
      document.getElementById('reboot-ui').style.display = 'block';
 
-     // If accessed via an mDNS hostname and user changed mDNS name, point to new .local URL
-     let targetUrl = '/manager';
-     if (window.location.hostname.endsWith('.local') && savedMdnsName) {
-       const expectedHost = savedMdnsName + '.local';
-       if (window.location.hostname.toLowerCase() !== expectedHost.toLowerCase()) {
-         targetUrl = 'http://' + expectedHost + '/manager';
-       }
-     }
-
+     const targetUrl = '/manager';
      const link = document.getElementById('manager-link');
      link.href = targetUrl;
      link.textContent = targetUrl;
