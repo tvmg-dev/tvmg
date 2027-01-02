@@ -56,9 +56,9 @@ const char* http_password = "admin";
 #define  DEFAULT_EXTENSION ".def"
 
 bool   showAllFiles = false;
-static char hiddenExtensions[][ 5 ] = { ".pub",".hid",DEFAULT_EXTENSION };
+static char hiddenExtensions[][ 5 ] = { ".hid", DEFAULT_EXTENSION };
 
-String allowedExtensionsForEdit = "txt, dat, def, pub";
+String allowedExtensionsForEdit = "txt, json, def";
 
 String filesDropdownOptions = "";
 String textareaContent = "";
@@ -94,40 +94,6 @@ while( 0 )
 String optionsSection;
 
 //----------------------------------------------------------------------
-
-void resetFS()
-{
-   // Find default files and copy to their 'dat' equivalent - crude as
-   // can't map to any other extension, would need a map somewhere but
-   // good enough for now.
-
-   File root = tvmgFileSys.open( "/" );
-
-   while (true)
-   {
-      File entry = root.openNextFile();
-      if (!entry)
-      {
-         break;
-      }
-
-      if ( !entry.isDirectory() )
-      {
-         String fileName = String( "/" ) + entry.name();
-         if ( fileName.lastIndexOf( DEFAULT_EXTENSION ) != -1 )
-         {
-            String newName = fileName;
-            newName.replace( DEFAULT_EXTENSION,".dat" );
-
-            replaceFile( newName,fileName );
-         }
-
-         entry.close();
-      }
-   }
-
-   root.close();
-}
 
 bool  isHiddenExtension( const String &filename )
 {
@@ -827,17 +793,11 @@ void WebServer::setupControlHandlers()
    {
       AUTHENTICATE;
 
-      TVMG_WARN( "Resetting..." );
+      TVMG_WARN( "Factory reset requested" );
 
-      // reset files (set to defaults) and set factor reset marker, then reboot
-      resetFS();
-      setFactoryReset();
+      request->send_P( 200, "text/html", reset_html, processor );
 
-      request->send(200);
-
-      delay( 500 );
-
-      ESP.restart();
+      setFactoryResetRequired();
    });
 
    m_webServer->on("/checkbox", HTTP_GET, [this](AsyncWebServerRequest *request)

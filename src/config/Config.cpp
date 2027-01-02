@@ -10,20 +10,12 @@
 
 #include <cJSON.h>
 
-const char* k_versionStr = "v26.12.02c";
+const char* k_versionStr = "v27.01.01a";
 
 static Config* s_instance = nullptr;
 
 #define MAX_CONFIG_FILESIZE ( 8 * 1024 )
 #define JSON_CONFIG_FILENAME "/config.json"
-
-//----------------------------------------------------------------------
-// The original registry was in a flat file, some devices may need to
-// migrate to new json format
-
-#define FLAT_CONFIG_FILENAME "/config.dat"
-
-static bool migrateFromFlatFile();
 
 //----------------------------------------------------------------------
 // Registry key to JSON path mapping
@@ -106,6 +98,22 @@ static const KeyPathMapping k_keyMappings[] = {
 };
 
 static const int k_numMappings = std::size( k_keyMappings ) - 1;
+
+static bool isSensitiveKey( const char* key )
+{
+   return key && ( !strcmp( key, "WIFI_PASSWORD" ) ||
+                   !strcmp( key, "ACCOUNT_PASSWORD" ) ||
+                   !strcmp( key, "EMONCMS_APIKEY" ) );
+}
+
+static const char* redactIfSensitive( const char* key, const char* value )
+{
+   if ( isSensitiveKey( key ) && value && value[0] != '\0' )
+   {
+      return "REDACTED";
+   }
+   return value;
+}
 
 //----------------------------------------------------------------------
 // Registry utilities - should really replace with cJSON
@@ -212,7 +220,10 @@ bool Config::writeRegistryToJSON()
       KeyValue& entry = m_entries[idx];
       if ( entry.value.length() == 0 )
       {
-         TVMG_DEBUG( "Ignoring empty %s (v=%s) (vol=%s)", entry.key.c_str(), entry.value.c_str(), entry.volatileValue.c_str() );
+         TVMG_DEBUG( "Ignoring empty %s (v=%s) (vol=%s)",
+                     entry.key.c_str(),
+                     redactIfSensitive( entry.key.c_str(), entry.value.c_str() ),
+                     redactIfSensitive( entry.key.c_str(), entry.volatileValue.c_str() ) );
          continue;
       }
 
@@ -331,7 +342,7 @@ bool Config::loadFromJSON()
          }
       }
 
-      TVMG_DEBUG( "key %s value %s", mapping->flatKey, strValue );
+      TVMG_DEBUG( "key %s value %s", mapping->flatKey, redactIfSensitive( mapping->flatKey, strValue ) );
       // Add to registry
       setRegistryEntry( (char*)mapping->flatKey, strValue, false );
    }
@@ -355,7 +366,6 @@ bool Config::readRegistryFromFile()
       return false;
    }
 
-   // First, try to load from JSON config (preferred format)
    if ( tvmgFileSys.exists( JSON_CONFIG_FILENAME ) )
    {
       TVMG_MSG( "readRegistryFromFile() : Found %s, loading from JSON", JSON_CONFIG_FILENAME );
@@ -363,105 +373,12 @@ bool Config::readRegistryFromFile()
       {
          return true;
       }
-      TVMG_WARN( "readRegistryFromFile() : JSON load failed, falling back to flat file" );
+      TVMG_ERROR( "readRegistryFromFile() : Failed to load %s", JSON_CONFIG_FILENAME );
+      return false;
    }
 
-   // If config.json doesn't exist, check if config.dat exists
-   if ( tvmgFileSys.exists( FLAT_CONFIG_FILENAME ) )
-   {
-      TVMG_MSG( "readRegistryFromFile() : Found %s", FLAT_CONFIG_FILENAME );
-
-      // Load from the flat file first
-      bool flatFileOk = readRegistryFromFlatFile();
-
-      if ( flatFileOk )
-      {
-         // Try to migrate to JSON for future use
-         TVMG_MSG( "readRegistryFromFile() : Flat file loaded successfully, migrating to JSON..." );
-         if ( migrateFromFlatFile() )
-         {
-            TVMG_MSG( "readRegistryFromFile() : Migration to %s successful", JSON_CONFIG_FILENAME );
-         }
-         else
-         {
-            TVMG_WARN( "readRegistryFromFile() : Migration to JSON failed, but flat file is available" );
-         }
-
-         return true;
-      }
-      else
-      {
-         TVMG_ERROR( "readRegistryFromFile() : Failed to load from flat file" );
-         return false;
-      }
-   }
-
-   TVMG_ERROR( "readRegistryFromFile() : Neither %s nor %s found", JSON_CONFIG_FILENAME, FLAT_CONFIG_FILENAME );
+   TVMG_ERROR( "readRegistryFromFile() : %s not found", JSON_CONFIG_FILENAME );
    return false;
-}
-
-bool Config::readRegistryFromFlatFile()
-{
-   // Original flat file reading logic, refactored into separate function
-
-   if ( !tvmgFileSys )
-   {
-      TVMG_WARN( "readRegistryFromFlatFile() : No filesystem !" );
-      return false;
-   }
-
-   File file = tvmgFileSys.open( FLAT_CONFIG_FILENAME, FILE_READ );
-
-   if ( !file )
-   {
-      TVMG_WARN( "%s can't open", FLAT_CONFIG_FILENAME );
-      return false;
-   }
-
-   char line[128];
-   char key[MAX_KEY_LENGTH];
-   char value[MAX_VALUE_LENGTH];
-
-   uint8_t numLines = 0;
-   uint8_t length;
-   uint32_t size = file.size();
-
-   // scan the configuration file, replace any default values for keys
-   // found that have already been registered - or create a new registry entry
-
-   while ( file.position() < size && numLines < MAX_REGISTRY_ENTRIES )
-   {
-      length = file.readBytesUntil( '\n', line, 128 );
-
-      // The length would be zero if not CRLF, whilst 1 if just CR,
-      // editing a file via HTML form editor will ensure CRLF endings,
-      // so we skip lines of length less than 2.
-      if ( length > 1 && length < 127 )
-      {
-         // skip lines that start with / or #
-
-         if ( ( line[0] != '#' && line[0] != '/' ) )
-         {
-            line[length] = 0;
-            if ( sscanf( line, "%s %s", key, value ) == 2 )
-            {
-               String valueStr = value;
-               stripOutQuotes( valueStr );
-               setRegistryEntry( key, valueStr.c_str(), false );
-               numLines++;
-            }
-         }
-      }
-   }
-
-   file.close();
-
-   if ( numLines == MAX_REGISTRY_ENTRIES )
-   {
-      TVMG_WARN( "Read maximum %d entries from %s", numLines, FLAT_CONFIG_FILENAME );
-   }
-
-   return ( numLines > 0 );
 }
 
 int Config::findKey( const char* key )
@@ -523,7 +440,7 @@ void Config::setRegistryEntry( const char* key, const char* value, bool isVolati
    // Don't need to update if the same value
    if ( currentValue == value )
    {
-      TVMG_DEBUG( "Ignore registry change, same value (%s) for %s", value, key );
+      TVMG_DEBUG( "Ignore registry change, same value (%s) for %s", redactIfSensitive( key, value ), key );
       return;
    }
    // Now update the relevant value, stripping out any quotes
@@ -531,7 +448,7 @@ void Config::setRegistryEntry( const char* key, const char* value, bool isVolati
    currentValue = value;
    stripOutQuotes( currentValue );
    TVMG_DEBUG( "Set Registry %s: %s : %s", ( isVolatile ? "(volatile)" : "" ),
-               key, currentValue.c_str() );
+               key, redactIfSensitive( key, currentValue.c_str() ) );
 
    // Only save the (non-volatile) value to file if the registry is ok
 
@@ -592,144 +509,5 @@ const char* Config::getRegistryString( const char* key )
          return entry.volatileValue.c_str();
       }
       return entry.value.c_str();
-   }
-}
-
-//------------------------------------------------------------------------------
-// JSON migration - should only need to migrate once, the flat config file will be removed on completion.
-
-bool migrateFromFlatFile()
-{
-   if ( !tvmgFileSys )
-   {
-      TVMG_WARN( "migrateFromFlatFile() : No filesystem !" );
-      return false;
-   }
-
-   File srcFile = tvmgFileSys.open( FLAT_CONFIG_FILENAME, FILE_READ );
-   if ( !srcFile )
-   {
-      TVMG_WARN( "migrateFromFlatFile() : Can't open %s", FLAT_CONFIG_FILENAME );
-      return false;
-   }
-
-   // Create root JSON object
-   cJSON* root = cJSON_CreateObject();
-   if ( !root )
-   {
-      srcFile.close();
-      TVMG_ERROR( "migrateFromFlatFile() : Failed to create root JSON" );
-      return false;
-   }
-
-   // Read flat file line by line
-   char line[ 128 ];
-   char key[ MAX_KEY_LENGTH ];
-   char value[ MAX_VALUE_LENGTH ];
-   uint32_t size = srcFile.size();
-   int numMigrated = 0;
-
-   while ( srcFile.position() < size )
-   {
-      int length = srcFile.readBytesUntil( '\n', line, 128 );
-
-      if ( length > 2 && line[0] != '#' && line[0] != '/' )
-      {
-         line[ length ] = 0;
-         if ( sscanf( line, "%s %s", key, value ) == 2 )
-         {
-            String valueStr = value;
-            stripOutQuotes( valueStr );
-
-            // Find the mapping for this key
-            const KeyPathMapping* mapping = nullptr;
-            for ( int i = 0; k_keyMappings[i].flatKey != nullptr; i++ )
-            {
-               if ( !strcmp( k_keyMappings[ i ].flatKey, key ) )
-               {
-                  mapping = &k_keyMappings[i];
-                  break;
-               }
-            }
-
-            if ( mapping )
-            {
-               // Navigate/create the JSON hierarchy
-               cJSON* parent1 = cJSON_GetObjectItem( root, mapping->parent1 );
-               if ( !parent1 )
-               {
-                  parent1 = cJSON_CreateObject();
-                  cJSON_AddItemToObject( root, mapping->parent1, parent1 );
-               }
-
-               cJSON* parent2 = cJSON_GetObjectItem( parent1, mapping->parent2 );
-               if ( !parent2 )
-               {
-                  parent2 = cJSON_CreateObject();
-                  cJSON_AddItemToObject( parent1, mapping->parent2, parent2 );
-               }
-
-               // Add the value based on type
-               if ( !strcmp( mapping->type, "int" ) )
-               {
-                  cJSON_AddNumberToObject( parent2, mapping->jsonKey, atoi( valueStr.c_str() ) );
-               }
-               else if ( !strcmp( mapping->type, "bool" ) )
-               {
-                  int boolVal = atoi( valueStr.c_str() );
-                  cJSON_AddBoolToObject( parent2, mapping->jsonKey, boolVal != 0 );
-               }
-               else
-               {
-                  cJSON_AddStringToObject( parent2, mapping->jsonKey, valueStr.c_str() );
-               }
-
-               numMigrated++;
-               TVMG_DEBUG( "Migrated: %s → %s.%s", key, mapping->parent1, mapping->parent2 );
-            }
-            else
-            {
-               TVMG_WARN( "migrateFromFlatFile(): Unknown key: %s", key );
-            }
-         }
-      }
-   }
-
-   srcFile.close();
-
-   // Write JSON to config.json
-   char* jsonString = cJSON_PrintUnformatted( root );
-   if ( !jsonString )
-   {
-      cJSON_Delete( root );
-      TVMG_ERROR( "migrateFromFlatFile() : Failed to serialize JSON" );
-      return false;
-   }
-
-   File dstFile = tvmgFileSys.open( JSON_CONFIG_FILENAME, FILE_WRITE );
-   if ( !dstFile )
-   {
-      cJSON_free( jsonString );
-      cJSON_Delete( root );
-      TVMG_ERROR( "migrateFromFlatFile() : Can't create %s", JSON_CONFIG_FILENAME );
-      return false;
-   }
-
-   size_t written = dstFile.print( jsonString );
-   dstFile.close();
-
-   cJSON_free( jsonString );
-   cJSON_Delete( root );
-
-   if ( written > 0 )
-   {
-      TVMG_MSG( "migrateFromFlatFile() : Successfully migrated %d keys to %s", numMigrated, JSON_CONFIG_FILENAME );
-      tvmgFileSys.remove( FLAT_CONFIG_FILENAME );
-      return true;
-   }
-   else
-   {
-      TVMG_ERROR( "migrateFromFlatFile() : Failed to write JSON file" );
-      return false;
    }
 }

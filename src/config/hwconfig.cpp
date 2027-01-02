@@ -338,7 +338,9 @@ void setFactoryReset()
    }
    else
    {
+      int32_t rebootCount = pref.getInt( k_rebootCounter, 0 );
       pref.clear();
+      pref.putInt( k_rebootCounter, rebootCount );
       pref.end();
       setPersistentInt( k_rebootType,SERVER_RESET );
       setPersistentInt( k_setupPending,1 );
@@ -548,6 +550,7 @@ bool boardHalt()
 }
 
 static bool s_isRebootRequired = false;
+static bool s_isFactoryResetRequired = false;
 
 
 void hwReset()
@@ -599,6 +602,27 @@ void    setRebootRequired()
 bool isRebootRequired()
 {
    return s_isRebootRequired;
+}
+
+void setFactoryResetRequired()
+{
+   s_isFactoryResetRequired = true;
+}
+
+bool isFactoryResetRequired()
+{
+   return s_isFactoryResetRequired;
+}
+
+void performFactoryReset()
+{
+   TVMG_WARN( "Performing factory reset..." );
+
+   tvmgFileSys.factoryReset();
+   setFactoryReset();
+
+   delay( 500 );
+   ESP.restart();
 }
 
 void  checkEarlyRebootFailure()

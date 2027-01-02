@@ -85,6 +85,9 @@ extern void    hwReset();
 extern void    reboot();
 extern void    setRebootRequired();
 extern bool    isRebootRequired();
+extern void    setFactoryResetRequired();
+extern bool    isFactoryResetRequired();
+extern void    performFactoryReset();
 extern void    checkEarlyRebootFailure();
 
 extern bool    getPersistentInt( const String &key,int32_t *value,int32_t defValue = -1 );

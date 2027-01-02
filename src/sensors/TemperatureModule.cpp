@@ -155,7 +155,8 @@ bool TemperatureModule::addOpenWeather( cJSON *sensor )
             strcpy( openSensor->m_url,url.c_str() );
             openSensor->m_insecure = getBoolFromcJSON( sensor,"insecure",false );
 
-            TVMG_DEBUG( "OpenWeather: name %s at %s (insecure=%d)",name.c_str(),openSensor->m_url,openSensor->m_insecure );
+            url.replace( "&appid=" + appid, "&appid=REDACTED" );
+            TVMG_DEBUG( "OpenWeather: name %s at %s (insecure=%d)",name.c_str(),url.c_str(),openSensor->m_insecure );
             TVMG_DEBUG( "Id %u, feed %u",tempSensor->m_data.m_id,tempSensor->m_data.m_emonFeedId );
 
             tempSensor->m_isValid = true;

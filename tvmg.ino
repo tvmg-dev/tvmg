@@ -209,6 +209,14 @@ void newConfiguration( void )
    {
       dnsServer.processNextRequest();
 
+      if ( isFactoryResetRequired() )
+      {
+         TVMG_MSG( "Factory reset requested from AP mode" );
+         delay( 1000 );
+         dnsServer.stop();
+         performFactoryReset();
+      }
+
       if ( isRebootRequired() )
       {
          TVMG_MSG( "Reboot requested from AP mode" );
@@ -750,17 +758,6 @@ void setup( void )
    config = Config::instance( true );
    selectHardware();
 
-   // We're going to rename the sensors.dat and lg.dat if exist to json extensions
-
-   if ( tvmgFileSys.exists( "/lg.dat" ) )
-   {
-      tvmgFileSys.rename( "/lg.dat","/lg.json" );
-   }
-   if ( tvmgFileSys.exists( "/sensors.dat" ) )
-   {
-      tvmgFileSys.rename( "/sensors.dat","/sensors.json" );
-   }
-
    // prepare the display and indicators for output
 
 #if defined(TVMG_OLED)   
@@ -966,8 +963,14 @@ void loop()
    // Check if we've updated, we'll reset if update has occurred
    handleAnyUpdate();
 
-   // Check for reboot requested, doing this in the loop task to
+   // Check for factory reset or reboot requested, doing this in the loop task to
    // allow the webserver to respond
+   if ( isFactoryResetRequired() )
+   {
+      delay( 500 );
+      performFactoryReset();
+   }
+
    if ( isRebootRequired() )
    {
       reboot();

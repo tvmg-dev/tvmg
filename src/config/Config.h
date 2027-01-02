@@ -59,7 +59,6 @@ public:
 
 private:
    bool readRegistryFromFile();
-   bool readRegistryFromFlatFile();
 
    bool loadFromJSON();
    bool writeRegistryToJSON();

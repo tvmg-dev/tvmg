@@ -195,7 +195,7 @@ void  sendToEmonCMS( uint32_t emonFeedId,float_t value )
 
    snprintf( threadBuff,sizeof(threadBuff),"/feed/insert.json?id=%u&time=%d&value=%.2f&apikey=%s",emonFeedId,utc,value,s_emoncmsApiKey.c_str() );
 
-   TVMG_MSG( "EMONCMS: Will %s",threadBuff );
+   TVMG_MSG( "EMONCMS: Will /feed/insert.json?id=%u&time=%d&value=%.2f&apikey=%s",emonFeedId,utc,value,s_emoncmsApiKey.length() ? "REDACTED" : "" );
 
    // Send the GET request - which will force a connect if necessary
 
@@ -313,7 +313,7 @@ void  Emailer::initialise( const String &mdnsName )
    m_password = String( GET_REGISTRY_STRING( ACCOUNT_PASSWORD ) );
    m_sender = mdnsName;
 
-   TVMG_DEBUG( "Email : Host %s [%d] - %s %s",m_host,m_port,m_account.c_str(),m_password.c_str() );
+   TVMG_DEBUG( "Email : Host %s [%d] - %s %s",m_host.c_str(),m_port,m_account.c_str(),m_password.length() ? "REDACTED" : "" );
 }
 
 void Emailer::fileCallbackForFS(File &file, const char *path, readymail_file_operating_mode mode)
@@ -441,7 +441,7 @@ String   Emailer::setupConnection( const NetworkGuard &guard,const char *recipie
          }
          else if ( !smtp->authenticate( m_account,m_password, readymail_auth_password) )
          {
-            TVMG_ERROR( "Failed to authenticate with %s (password 5s)",m_account.c_str(),m_password.c_str() );
+            TVMG_ERROR( "Failed to authenticate with %s",m_account.c_str() );
          }
          else
          {

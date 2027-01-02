@@ -41,3 +41,26 @@ const char reboot_html[]  = R"rawliteral(
  </body>
 </html>
 )rawliteral";
+
+const char reset_html[] PROGMEM = R"rawliteral(
+<!DOCTYPE HTML>
+<html lang="en">
+ <head>
+  <title>Factory Reset</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  %STYLE%
+ </head>
+ <body>
+  <div class="container">
+   <fieldset style="text-align:center;">
+    <legend>Factory Reset</legend>
+    <h2>Resetting to Defaults</h2>
+    <p>Default configuration files are being restored and the device is restarting into Access Point mode.</p>
+    <p>Connect your phone or tablet to the <b>ThermaV-Monitor</b> WiFi network and follow the sign-in prompt (or open <b>http://192.168.4.1/wifi</b>) to configure the device.</p>
+   </fieldset>
+   <div id="last-upd">Firmware %VERSION% &copy; 2026 Peter Walton</div>
+  </div>
+ </body>
+</html>
+)rawliteral";
