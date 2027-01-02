@@ -543,7 +543,7 @@ const char *runtimeInfoButton = R"raw(
 <div class="form-row">
   <span class="form-label">Generate Runtime Info (see logs)</span>
   <form method="POST" action="/runtimeinfo" target="_self">
-    <input type="submit" value="Run">
+    <input type="submit" class="action-btn" value="Run">
   </form>
 </div>)raw";
 

@@ -49,6 +49,7 @@ const char common_css[] PROGMEM = R"rawliteral(
   input[type="submit"]:hover, .nav-btn:hover, .file-input-label:hover, select:hover {
       background: #f3f4f6; border-color: #9ca3af; color: #111827;
   }
+  .action-btn { width: 72px; }
 
   /* Success/Action Buttons */
   #update-btn, .primary-btn { 
